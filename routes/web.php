@@ -1,20 +1,56 @@
 <?php
 
+use App\Http\Controllers\AppointmentController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\Admin\DepartmentController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
+// ── PUBLIC ROUTES ────────────────────────────────────────────────
+
+Route::get('/', fn () => view('welcome'))->name('home');
+
+// Online Appointment Booking (no login required)
+Route::prefix('appointment')->name('appointments.')->group(function () {
+    Route::get('/book',           [AppointmentController::class, 'book'])->name('book');
+    Route::post('/book',          [AppointmentController::class, 'store'])->name('store');
+    Route::get('/slots',          [AppointmentController::class, 'getSlots'])->name('slots');  // AJAX
+    Route::get('/track',          [AppointmentController::class, 'track'])->name('track');
+    Route::get('/confirmation/{code}', [AppointmentController::class, 'confirmation'])->name('confirmation');
 });
 
-Route::get('/dashboard', function () {
-    return view('dashboard');
-})->middleware(['auth', 'verified'])->name('dashboard');
+// ── AUTHENTICATED ROUTES ─────────────────────────────────────────
 
-Route::middleware('auth')->group(function () {
-    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
-    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+Route::middleware(['auth', 'verified'])->group(function () {
+
+    // Dashboard
+    Route::get('/dashboard', DashboardController::class)->name('dashboard');
+
+    // Profile
+    Route::get('/profile',    [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile',  [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+
+    // ── Admin / Receptionist Panel ────────────────────────────────
+    Route::prefix('admin')->name('admin.')->group(function () {
+
+        // Departments (Admin only)
+        Route::resource('departments', DepartmentController::class);
+
+        // Appointments management
+        Route::prefix('appointments')->name('appointments.')->group(function () {
+            Route::get('/',                [AppointmentController::class, 'index'])->name('index');
+            Route::get('/{appointment}',   [AppointmentController::class, 'show'])->name('show');
+            Route::post('/{appointment}/confirm',     [AppointmentController::class, 'confirm'])->name('confirm');
+            Route::post('/{appointment}/cancel',      [AppointmentController::class, 'cancel'])->name('cancel');
+            Route::post('/{appointment}/complete',    [AppointmentController::class, 'markComplete'])->name('complete');
+            Route::post('/{appointment}/no-show',     [AppointmentController::class, 'markNoShow'])->name('no-show');
+
+            // Walk-in
+            Route::get('/walkin/new',  [AppointmentController::class, 'walkin'])->name('walkin');
+            Route::post('/walkin/new', [AppointmentController::class, 'walkinStore'])->name('walkin.store');
+        });
+    });
 });
 
-require __DIR__.'/auth.php';
+require __DIR__ . '/auth.php';

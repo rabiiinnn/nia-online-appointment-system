@@ -2,24 +2,178 @@
 
 namespace Database\Seeders;
 
+use App\Models\Department;
 use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
-
-    /**
-     * Seed the application's database.
-     */
     public function run(): void
     {
-        // User::factory(10)->create();
+        // ── 1. Create Permissions ────────────────────────────────
+        $permissions = [
+            // Appointments
+            'view appointments',
+            'create appointments',
+            'edit appointments',
+            'delete appointments',
+            'confirm appointments',
+            'cancel appointments',
+            'mark complete appointments',
+            'mark no-show appointments',
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
+            // Departments
+            'view departments',
+            'create departments',
+            'edit departments',
+            'delete departments',
+
+            // Staff / Users
+            'view users',
+            'create users',
+            'edit users',
+            'delete users',
+
+            // Reports
+            'view reports',
+            'export reports',
+
+            // Staff availability
+            'manage own availability',
+            'manage all availability',
+
+            // Settings
+            'manage settings',
+        ];
+
+        foreach ($permissions as $perm) {
+            Permission::firstOrCreate(['name' => $perm, 'guard_name' => 'web']);
+        }
+
+        // ── 2. Create Roles & Assign Permissions ─────────────────
+
+        // Admin: everything
+        $admin = Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
+        $admin->syncPermissions(Permission::all());
+
+        // Receptionist: appointment management + view departments/users
+        $receptionist = Role::firstOrCreate(['name' => 'receptionist', 'guard_name' => 'web']);
+        $receptionist->syncPermissions([
+            'view appointments',
+            'create appointments',
+            'edit appointments',
+            'confirm appointments',
+            'cancel appointments',
+            'mark complete appointments',
+            'mark no-show appointments',
+            'view departments',
+            'view users',
         ]);
+
+        // Staff: view own appointments + manage own availability
+        $staff = Role::firstOrCreate(['name' => 'staff', 'guard_name' => 'web']);
+        $staff->syncPermissions([
+            'view appointments',
+            'view departments',
+            'manage own availability',
+        ]);
+
+        // ── 3. Create Departments ────────────────────────────────
+        $departments = [
+            [
+                'name'                     => 'Insurance Licensing',
+                'code'                     => 'LIC',
+                'description'              => 'Handles insurance company licensing and renewals',
+                'working_start'            => '09:00',
+                'working_end'              => '17:00',
+                'slot_duration'            => 30,
+                'max_appointments_per_day' => 16,
+                'status'                   => true,
+            ],
+            [
+                'name'                     => 'Inspection & Survey',
+                'code'                     => 'INS',
+                'description'              => 'Insurance inspection and survey management',
+                'working_start'            => '10:00',
+                'working_end'              => '16:00',
+                'slot_duration'            => 45,
+                'max_appointments_per_day' => 8,
+                'status'                   => true,
+            ],
+            [
+                'name'                     => 'Complaint & Grievance',
+                'code'                     => 'CGR',
+                'description'              => 'Public complaints and grievance handling',
+                'working_start'            => '09:30',
+                'working_end'              => '16:30',
+                'slot_duration'            => 30,
+                'max_appointments_per_day' => 12,
+                'status'                   => true,
+            ],
+            [
+                'name'                     => 'Finance & Accounts',
+                'code'                     => 'FIN',
+                'description'              => 'Financial matters, fee payments',
+                'working_start'            => '10:00',
+                'working_end'              => '15:00',
+                'slot_duration'            => 20,
+                'max_appointments_per_day' => 15,
+                'status'                   => true,
+            ],
+        ];
+
+        foreach ($departments as $dept) {
+            Department::firstOrCreate(['code' => $dept['code']], $dept);
+        }
+
+        $licDept = Department::where('code', 'LIC')->first();
+        $cgrDept = Department::where('code', 'CGR')->first();
+
+        // ── 4. Create Users ──────────────────────────────────────
+
+        // Super Admin
+        $adminUser = User::firstOrCreate(
+            ['email' => 'admin@nia.gov.np'],
+            [
+                'name'     => 'NIA Administrator',
+                'password' => Hash::make('Admin@123'),
+                'phone'    => '9800000001',
+            ]
+        );
+        $adminUser->assignRole('admin');
+
+        // Receptionist
+        $recUser = User::firstOrCreate(
+            ['email' => 'reception@nia.gov.np'],
+            [
+                'name'          => 'Reception Desk',
+                'password'      => Hash::make('Reception@123'),
+                'phone'         => '9800000002',
+                'department_id' => $licDept?->id,
+                'designation'   => 'Receptionist',
+            ]
+        );
+        $recUser->assignRole('receptionist');
+
+        // Staff Member
+        $staffUser = User::firstOrCreate(
+            ['email' => 'staff@nia.gov.np'],
+            [
+                'name'          => 'Ram Prasad Sharma',
+                'password'      => Hash::make('Staff@123'),
+                'phone'         => '9800000003',
+                'department_id' => $cgrDept?->id,
+                'designation'   => 'Section Officer',
+            ]
+        );
+        $staffUser->assignRole('staff');
+
+        $this->command->info('✅ NIA system seeded successfully!');
+        $this->command->info('   Admin: admin@nia.gov.np / Admin@123');
+        $this->command->info('   Reception: reception@nia.gov.np / Reception@123');
+        $this->command->info('   Staff: staff@nia.gov.np / Staff@123');
     }
 }
