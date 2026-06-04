@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Route;
 
 // ── PUBLIC ROUTES ────────────────────────────────────────────────
 
-Route::get('/', fn () => view('welcome'))->name('home');
+Route::redirect('/', '/appointment/book');
 
 // Online Appointment Booking (no login required)
 Route::prefix('appointment')->name('appointments.')->group(function () {

@@ -19,6 +19,7 @@ class User extends Authenticatable
         'department_id',
         'designation',
         'is_active',
+        'employee_id',
     ];
  
     protected $hidden = [
