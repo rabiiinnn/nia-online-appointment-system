@@ -77,8 +77,12 @@ class AppointmentController extends Controller
                                  ->exists();
 
             if ($exists) {
-                throw new \Exception('This slot has just been booked. Please choose another time.');
-            }
+                return back()
+                    ->withInput()
+                            ->withErrors([
+                                'appointment_time' => 'This time slot has already been booked. Please select another available time.'
+        ]);
+}
 
             $appointment = Appointment::create([
                 'visitor_id'       => $visitor->id,

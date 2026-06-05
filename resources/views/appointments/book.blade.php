@@ -169,6 +169,11 @@
                     <div id="slot-grid" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2"></div>
                     <div id="slot-error" class="hidden text-sm text-red-600 mt-2"></div>
                     <input type="hidden" name="appointment_time" id="appointment_time" value="{{ old('appointment_time') }}">
+               @error('appointment_time')
+        <div class="mt-2 text-sm text-red-600 font-medium">
+        {{ $message }}
+        </div>
+    @enderror
                 </div>
             </div>
 

@@ -1,17 +1,305 @@
+
 <x-app-layout>
     <x-slot name="header">
-        <h2 class="font-semibold text-xl text-gray-800 leading-tight">
-            {{ __('Dashboard') }}
-        </h2>
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between">
+            <div>
+                <h2 class="text-3xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
+                    NIA Smart Dashboard
+                </h2>
+                <p class="text-sm text-gray-500 mt-1">
+                    Nepal Insurance Authority Appointment Management System
+                </p>
+            </div>
+
+            <div class="mt-3 md:mt-0">
+                <span class="px-4 py-2 rounded-full bg-blue-50 text-blue-700 text-sm font-medium shadow">
+                    Super Admin Panel
+                </span>
+            </div>
+        </div>
     </x-slot>
 
-    <div class="py-12">
-        <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                <div class="p-6 text-gray-900">
-                    {{ __("You're logged in!") }}
+    <div class="py-8 bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 min-h-screen">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+
+            {{-- Quick Actions --}}
+            <div class="flex flex-wrap gap-3 mb-6">
+
+                <a href="{{ route('admin.appointments.index') }}"
+                   class="px-5 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-medium shadow-lg hover:scale-105 transition">
+                    📅 Manage Appointments
+                </a>
+
+                <a href="{{ route('admin.appointments.walkin') }}"
+                   class="px-5 py-3 rounded-xl bg-gradient-to-r from-green-500 to-emerald-600 text-white font-medium shadow-lg hover:scale-105 transition">
+                    ➕ Register Walk-in
+                </a>
+
+                <a href="{{ route('admin.departments.index') }}"
+                   class="px-5 py-3 rounded-xl bg-gradient-to-r from-purple-500 to-pink-600 text-white font-medium shadow-lg hover:scale-105 transition">
+                    🏢 Departments
+                </a>
+
+            </div>
+
+            {{-- KPI Cards --}}
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
+
+                <div class="bg-white/80 backdrop-blur-md shadow-xl rounded-2xl p-6 hover:-translate-y-1 hover:shadow-2xl transition-all duration-300">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm text-gray-500">Today's Appointments</p>
+                            <h3 class="text-4xl font-bold text-blue-600 mt-2">
+                                {{ $stats['today_total'] }}
+                            </h3>
+                        </div>
+                        <div class="text-4xl">📅</div>
+                    </div>
+                </div>
+
+                <div class="bg-white/80 backdrop-blur-md shadow-xl rounded-2xl p-6 hover:-translate-y-1 hover:shadow-2xl transition-all duration-300">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm text-gray-500">Pending</p>
+                            <h3 class="text-4xl font-bold text-yellow-500 mt-2">
+                                {{ $stats['today_pending'] }}
+                            </h3>
+                        </div>
+                        <div class="text-4xl">⏳</div>
+                    </div>
+                </div>
+
+                <div class="bg-white/80 backdrop-blur-md shadow-xl rounded-2xl p-6 hover:-translate-y-1 hover:shadow-2xl transition-all duration-300">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm text-gray-500">Confirmed</p>
+                            <h3 class="text-4xl font-bold text-green-600 mt-2">
+                                {{ $stats['today_confirmed'] }}
+                            </h3>
+                        </div>
+                        <div class="text-4xl">✅</div>
+                    </div>
+                </div>
+
+                <div class="bg-white/80 backdrop-blur-md shadow-xl rounded-2xl p-6 hover:-translate-y-1 hover:shadow-2xl transition-all duration-300">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-sm text-gray-500">Completed</p>
+                            <h3 class="text-4xl font-bold text-purple-600 mt-2">
+                                {{ $stats['today_completed'] }}
+                            </h3>
+                        </div>
+                        <div class="text-4xl">🎯</div>
+                    </div>
+                </div>
+
+            </div>
+
+            {{-- Secondary Stats --}}
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+
+                <div class="bg-white/80 backdrop-blur-md shadow-xl rounded-2xl p-6">
+                    <p class="text-sm text-gray-500">This Month</p>
+                    <h3 class="text-4xl font-bold mt-2 text-indigo-600">
+                        {{ $stats['month_total'] }}
+                    </h3>
+                </div>
+
+                <div class="bg-white/80 backdrop-blur-md shadow-xl rounded-2xl p-6">
+                    <p class="text-sm text-gray-500">Total Visitors</p>
+                    <h3 class="text-4xl font-bold mt-2 text-emerald-600">
+                        {{ $stats['total_visitors'] }}
+                    </h3>
+                </div>
+
+                <div class="bg-white/80 backdrop-blur-md shadow-xl rounded-2xl p-6">
+                    <p class="text-sm text-gray-500">Departments</p>
+                    <h3 class="text-4xl font-bold mt-2 text-pink-600">
+                        {{ $stats['total_departments'] }}
+                    </h3>
+                </div>
+
+            </div>
+
+            {{-- Smart Insights --}}
+            <div class="bg-gradient-to-r from-indigo-600 to-blue-700 text-white rounded-3xl shadow-2xl p-6 mb-6">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-xl font-bold">
+                        🤖 Smart Insights
+                    </h3>
+
+                    <span class="bg-white/20 px-3 py-1 rounded-full text-xs">
+                        AI Analysis
+                    </span>
+                </div>
+
+                <div class="grid md:grid-cols-3 gap-4 mt-5">
+
+                    <div class="bg-white/10 rounded-xl p-4 backdrop-blur">
+                        <p class="text-sm opacity-80">Most Active Department</p>
+                        <h4 class="text-lg font-bold">
+                            {{ $departmentStats->first()?->name ?? 'N/A' }}
+                        </h4>
+                    </div>
+
+                    <div class="bg-white/10 rounded-xl p-4 backdrop-blur">
+                        <p class="text-sm opacity-80">Monthly Demand</p>
+                        <h4 class="text-lg font-bold">
+                            {{ $stats['month_total'] }} Appointments
+                        </h4>
+                    </div>
+
+                    <div class="bg-white/10 rounded-xl p-4 backdrop-blur">
+                        <p class="text-sm opacity-80">Pending Requests</p>
+                        <h4 class="text-lg font-bold">
+                            {{ $stats['today_pending'] }}
+                        </h4>
+                    </div>
+
                 </div>
             </div>
+
+            {{-- Recent Appointments --}}
+            <div class="bg-white/80 backdrop-blur-md shadow-2xl rounded-3xl overflow-hidden mb-6">
+
+                <div class="bg-gradient-to-r from-blue-600 to-indigo-600 p-5">
+                    <h3 class="font-bold text-xl text-white">
+                        Recent Appointments
+                    </h3>
+                </div>
+
+                <div class="overflow-x-auto">
+
+                    <table class="w-full">
+
+                        <thead class="bg-gray-100">
+                            <tr>
+                                <th class="p-4 text-left">Code</th>
+                                <th class="p-4 text-left">Visitor</th>
+                                <th class="p-4 text-left">Department</th>
+                                <th class="p-4 text-left">Status</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                        @forelse($recentAppointments as $appointment)
+
+                            <tr class="border-t hover:bg-blue-50 transition">
+
+                                <td class="p-4 font-medium">
+                                    {{ $appointment->appointment_code }}
+                                </td>
+
+                                <td class="p-4">
+                                    {{ $appointment->visitor->full_name ?? '-' }}
+                                </td>
+
+                                <td class="p-4">
+                                    {{ $appointment->department->name ?? '-' }}
+                                </td>
+
+                                <td class="p-4">
+
+                                    @if($appointment->status == 'pending')
+                                        <span class="px-3 py-1 rounded-full text-xs bg-yellow-100 text-yellow-700">
+                                            Pending
+                                        </span>
+                                    @elseif($appointment->status == 'confirmed')
+                                        <span class="px-3 py-1 rounded-full text-xs bg-green-100 text-green-700">
+                                            Confirmed
+                                        </span>
+                                    @elseif($appointment->status == 'completed')
+                                        <span class="px-3 py-1 rounded-full text-xs bg-blue-100 text-blue-700">
+                                            Completed
+                                        </span>
+                                    @else
+                                        <span class="px-3 py-1 rounded-full text-xs bg-gray-100 text-gray-700">
+                                            {{ ucfirst($appointment->status) }}
+                                        </span>
+                                    @endif
+
+                                </td>
+
+                            </tr>
+
+                        @empty
+
+                            <tr>
+                                <td colspan="4" class="p-6 text-center text-gray-500">
+                                    No appointments found.
+                                </td>
+                            </tr>
+
+                        @endforelse
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+            </div>
+
+            {{-- Department Statistics --}}
+            <div class="bg-white/80 backdrop-blur-md shadow-2xl rounded-3xl overflow-hidden">
+
+                <div class="bg-gradient-to-r from-purple-600 to-pink-600 p-5">
+                    <h3 class="font-bold text-xl text-white">
+                        Department Statistics
+                    </h3>
+                </div>
+
+                <div class="overflow-x-auto">
+
+                    <table class="w-full">
+
+                        <thead class="bg-gray-100">
+                            <tr>
+                                <th class="p-4 text-left">Department</th>
+                                <th class="p-4 text-left">Today</th>
+                                <th class="p-4 text-left">This Month</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                        @forelse($departmentStats as $department)
+
+                            <tr class="border-t hover:bg-purple-50 transition">
+
+                                <td class="p-4 font-medium">
+                                    {{ $department->name }}
+                                </td>
+
+                                <td class="p-4">
+                                    {{ $department->today_count }}
+                                </td>
+
+                                <td class="p-4">
+                                    {{ $department->month_count }}
+                                </td>
+
+                            </tr>
+
+                        @empty
+
+                            <tr>
+                                <td colspan="3" class="p-6 text-center text-gray-500">
+                                    No department data available.
+                                </td>
+                            </tr>
+
+                        @endforelse
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+            </div>
+
         </div>
     </div>
 </x-app-layout>
+
