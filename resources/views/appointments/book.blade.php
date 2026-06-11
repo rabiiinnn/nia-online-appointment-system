@@ -9,7 +9,7 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>
         body { font-family: 'Inter', sans-serif; background: #f0f4f8; }
-        .nia-header { background: linear-gradient(135deg, #1e3a5f 0%, #2563eb 100%); }
+        .nia-header { background: #ffffff;border-bottom: 1px solid #e5e7eb; }
         .step-active { background: #2563eb; color: white; }
         .step-done   { background: #16a34a; color: white; }
         .step-todo   { background: #e5e7eb; color: #6b7280; }
@@ -20,13 +20,19 @@
 {{-- NIA Header --}}
 <div class="nia-header text-white py-4 px-6 shadow-lg">
     <div class="max-w-4xl mx-auto flex items-center gap-4">
-        <div class="w-12 h-12 bg-white rounded-full flex items-center justify-center">
-            <span class="text-blue-800 font-bold text-sm">NIA</span>
-        </div>
-        <div>
-            <div class="font-bold text-lg leading-tight">Nepal Insurance Authority</div>
-            <div class="text-blue-200 text-sm">बीमा प्राधिकरण — Online Appointment System</div>
-        </div>
+
+        <img
+            src="{{ asset('images/NEA_logo.png') }}"
+            alt="Nepal Insurance Authority"
+            class="h-12 w-auto"
+        >
+
+        
+
+    </div>
+</div>
+        
+        
         <div class="ml-auto text-right text-sm">
             <div class="text-blue-200">Already booked?</div>
             <a href="{{ route('appointments.track') }}" class="underline text-white font-medium">Track your appointment</a>
@@ -96,9 +102,9 @@
                     </div>
 
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Email Address</label>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Email Address*</label>
                         <input type="email" name="email" value="{{ old('email') }}"
-                               placeholder="Optional"
+                               placeholder="your@email.com"
                                class="w-full px-4 py-2.5 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
                     </div>
 
@@ -187,7 +193,25 @@
                           maxlength="500"
                           class="w-full px-4 py-2.5 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 @error('purpose') border-red-400 @enderror">{{ old('purpose') }}</textarea>
             </div>
+    {{-- Metting agenda--}}
+        <div class="mt-4">
+                <label class="block text-sm font-medium text-gray-700 mb-2">
+                Agenda *
+        
 
+            <textarea
+                name="agenda"
+                rows="4"
+                required
+                class="w-full border rounded-lg p-3"
+                placeholder="Describe meeting agenda, discussion topics, documents to be reviewed, etc.">{{ old('agenda') }}</textarea>
+
+        @error('agenda')
+        <div class="text-red-600 text-sm mt-1">
+            {{ $message }}
+        </div>
+        @enderror
+            </div>
             {{-- Notice Box --}}
             <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-sm text-yellow-800">
                 <strong>Please note:</strong> Appointments are confirmed within 24 working hours.
@@ -290,8 +314,16 @@ function selectSlot(btn, time) {
 deptSelect.addEventListener('change', loadSlots);
 dateInput.addEventListener('change', loadSlots);
 
-// Trigger if old values exist (validation failure repopulate)
+// Trigger if old values exist
 if (deptSelect.value && dateInput.value) loadSlots();
+
+@if($errors->has('appointment_time'))
+window.addEventListener('load', function () {
+    if (deptSelect.value && dateInput.value) {
+        loadSlots();
+    }
+});
+@endif
 </script>
 
 </body>

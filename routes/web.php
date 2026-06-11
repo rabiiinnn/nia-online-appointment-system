@@ -39,18 +39,22 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         // Appointments management
         Route::prefix('appointments')->name('appointments.')->group(function () {
-            Route::get('/',                [AppointmentController::class, 'index'])->name('index');
-            Route::get('/{appointment}',   [AppointmentController::class, 'show'])->name('show');
-            Route::post('/{appointment}/confirm',     [AppointmentController::class, 'confirm'])->name('confirm');
-            Route::post('/{appointment}/cancel',      [AppointmentController::class, 'cancel'])->name('cancel');
-            Route::post('/{appointment}/complete',    [AppointmentController::class, 'markComplete'])->name('complete');
-            Route::post('/{appointment}/no-show',     [AppointmentController::class, 'markNoShow'])->name('no-show');
-
-            // Walk-in
-            Route::get('/walkin/new',  [AppointmentController::class, 'walkin'])->name('walkin');
-            Route::post('/walkin/new', [AppointmentController::class, 'walkinStore'])->name('walkin.store');
-        });
+        Route::get('/', [AppointmentController::class, 'index'])->name('index');
+        Route::get('/{appointment}', [AppointmentController::class, 'show'])->name('show');
+        Route::get('/{appointment}/assign',[AppointmentController::class, 'assign'])->name('assign');
+        Route::post('/{appointment}/assign',[AppointmentController::class, 'assignStore'])->name('assign.store');
+        Route::post('/{appointment}/confirm',[AppointmentController::class, 'confirm'])->name('confirm');
+        Route::post('/{appointment}/cancel',[AppointmentController::class, 'cancel'])->name('cancel');
+        Route::post('/{appointment}/complete',[AppointmentController::class, 'markComplete'])->name('complete');
+        Route::post('/{appointment}/no-show',[AppointmentController::class, 'markNoShow'])->name('no-show');
+        Route::get('/walkin/new',[AppointmentController::class, 'walkin'])->name('walkin');
+        Route::post('/walkin/new',[AppointmentController::class, 'walkinStore'])->name('walkin.store');
+      });
     });
 });
+
+Route::get('/officer/approve/{appointment}',[AppointmentController::class, 'officerApprove'])->name('officer.approve');
+Route::get('/officer/reject/{appointment}',[AppointmentController::class, 'officerReject'])->name('officer.reject');
+
 
 require __DIR__ . '/auth.php';

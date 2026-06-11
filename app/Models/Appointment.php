@@ -21,6 +21,7 @@ class Appointment extends Model
         'confirmed_at',
         'cancelled_at',
         'cancellation_reason',
+        'agenda',
     ];
 
     protected $casts = [

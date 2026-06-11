@@ -54,6 +54,7 @@
                             <th class="text-left px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Code</th>
                             <th class="text-left px-4 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Visitor</th>
                             <th class="text-left px-4 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Department</th>
+                            <th class="text-left px-4 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Assigned Officer</th>
                             <th class="text-left px-4 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Date & Time</th>
                             <th class="text-left px-4 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Status</th>
                             <th class="text-left px-4 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Actions</th>
@@ -62,16 +63,23 @@
                     <tbody class="divide-y divide-gray-50">
                         @forelse($appointments as $apt)
                         <tr class="hover:bg-gray-50">
-                            <td class="px-6 py-3 font-mono text-xs text-gray-600">{{ $apt->appointment_code }}</td>
+                            <td class="px-4 py-3 text-gray-600">{{ $apt->appointment_code }}</td>
                             <td class="px-4 py-3">
                                 <p class="font-medium text-gray-800">{{ $apt->visitor->full_name }}</p>
                                 <p class="text-gray-400 text-xs">{{ $apt->visitor->phone }}</p>
                             </td>
                             <td class="px-4 py-3 text-gray-600">{{ $apt->department->name }}</td>
-                            <td class="px-4 py-3">
-                                <p class="text-gray-800">{{ $apt->appointment_date->format('d M Y') }}</p>
-                                <p class="text-gray-400 text-xs">{{ \Carbon\Carbon::parse($apt->appointment_time)->format('h:i A') }}</p>
-                            </td>
+
+                                <td class="px-4 py-3 text-gray-600">
+                                    {{ $apt->staff?->name ?? 'Not Assigned' }}
+                                </td>
+
+                                <td class="px-4 py-3">
+                                    <p class="text-gray-800">{{ $apt->appointment_date->format('d M Y') }}</p>
+                                    <p class="text-gray-400 text-xs">
+                                        {{ \Carbon\Carbon::parse($apt->appointment_time)->format('h:i A') }}
+                                    </p>
+                                </td>
                             <td class="px-4 py-3">
                                 <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {{ $apt->getStatusBadgeClass() }}">
                                     {{ ucfirst(str_replace('_', '-', $apt->status)) }}
@@ -81,13 +89,36 @@
                                 <div class="flex items-center gap-2">
                                     <a href="{{ route('admin.appointments.show', $apt) }}" class="text-blue-600 hover:underline text-xs">View</a>
                                     @if($apt->status === 'pending')
-                                    @can('confirm appointments')
-                                    <form action="{{ route('admin.appointments.confirm', $apt) }}" method="POST" class="inline">
-                                        @csrf
-                                        <button class="text-green-600 hover:underline text-xs">Confirm</button>
-                                    </form>
-                                    @endcan
-                                    @endif
+                                    <a href="{{ route('admin.appointments.assign', $apt) }}"class="text-purple-600 hover:underline text-xs">Assign</a>
+                        @can('confirm appointments')
+                            <form action="{{ route('admin.appointments.confirm', $apt) }}"
+                                 method="POST"
+                                 class="inline">
+                         @csrf
+                             <button class="text-green-600 hover:underline text-xs">
+                               Confirm
+            </button>
+                            </form>
+                            @endcan
+
+                            @can('cancel appointments')
+                            <form action="{{ route('admin.appointments.cancel', $apt) }}"
+                                method="POST"
+                                class="inline"
+                                onsubmit="return confirm('Reject this appointment?')">
+                                @csrf
+
+                                <input type="hidden"
+                                    name="reason"
+                                    value="Rejected by administrator">
+
+                                <button class="text-red-600 hover:underline text-xs">
+                                    Reject
+                                </button>
+                            </form>
+                            @endcan
+
+                        @endif
                                 </div>
                             </td>
                         </tr>
