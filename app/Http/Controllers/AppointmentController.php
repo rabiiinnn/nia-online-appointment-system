@@ -181,7 +181,13 @@ class AppointmentController extends Controller
 }
 public function assign(Appointment $appointment)
 {
-    $users = User::orderBy('name')->get();
+    $users = User::where('is_active', true)
+        ->where(
+            'department_id',
+            $appointment->department_id
+        )
+        ->orderBy('name')
+        ->get();
 
     return view(
         'admin.appointments.assign',

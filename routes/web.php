@@ -36,6 +36,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         // Departments (Admin only)
         Route::resource('departments', DepartmentController::class);
+        Route::resource('users',\App\Http\Controllers\Admin\UserController::class);
+
 
         // Appointments management
         Route::prefix('appointments')->name('appointments.')->group(function () {
@@ -49,8 +51,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/{appointment}/no-show',[AppointmentController::class, 'markNoShow'])->name('no-show');
         Route::get('/walkin/new',[AppointmentController::class, 'walkin'])->name('walkin');
         Route::post('/walkin/new',[AppointmentController::class, 'walkinStore'])->name('walkin.store');
+
       });
     });
+
 });
 
 Route::get('/officer/approve/{appointment}',[AppointmentController::class, 'officerApprove'])->name('officer.approve');

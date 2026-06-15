@@ -42,9 +42,12 @@
                         </option>
 
                         @foreach($users as $user)
-                            <option value="{{ $user->id }}">
-                                {{ $user->name }} ({{ $user->email }})
-                            </option>
+                     <option value="{{ $user->id }}">
+                    {{ $user->name }}
+                    @if($user->designation)
+                        ({{ $user->designation }})
+                    @endif
+</option>
                         @endforeach
                     </select>
 
