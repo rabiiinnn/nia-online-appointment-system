@@ -4,12 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Models\Appointment;
 use App\Models\Department;
+use App\Models\Holiday;
 use App\Models\Visitor;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Models\User;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 
 
@@ -32,12 +35,10 @@ class AppointmentController extends Controller
             'date'          => 'required|date|after_or_equal:today',
         ]);
 
-        $department = Department::findOrFail($request->department_id);
+        $department = Department::active()->findOrFail($request->department_id);
 
-        // Don't allow booking on weekends (Saturday = Nepal holiday)
-        $dayOfWeek = \Carbon\Carbon::parse($request->date)->dayOfWeek;
-        if ($dayOfWeek === 6) { // Saturday
-            return response()->json(['slots' => [], 'message' => 'NIA is closed on Saturdays.']);
+        if ($message = $this->closedDateMessage($request->date)) {
+            return response()->json(['slots' => [], 'message' => $message]);
         }
 
         $slots = $department->getAvailableSlots($request->date);
@@ -62,6 +63,14 @@ class AppointmentController extends Controller
             'agenda'          => 'required|string|max:1000',
         ]);
 
+        $department = Department::active()->findOrFail($validated['department_id']);
+        $this->ensureDateIsOpen($validated['appointment_date']);
+        $this->ensureSlotIsAvailable(
+            $department,
+            $validated['appointment_date'],
+            $validated['appointment_time']
+        );
+
         DB::transaction(function () use ($validated, &$appointment) {
             // Find or create visitor by phone
             $visitor = Visitor::firstOrCreate(
@@ -75,20 +84,17 @@ class AppointmentController extends Controller
                 ]
             );
 
-            // Check slot is still available
-            $exists = Appointment::where('department_id', $validated['department_id'])
-                                 ->whereDate('appointment_date', $validated['appointment_date'])
-                                 ->where('appointment_time', $validated['appointment_time'])
-                                 ->whereNotIn('status', ['cancelled', 'no_show'])
-                                 ->exists();
+            $slotAlreadyBooked = Appointment::where('department_id', $validated['department_id'])
+                ->whereDate('appointment_date', $validated['appointment_date'])
+                ->where('appointment_time', $validated['appointment_time'])
+                ->whereNotIn('status', ['cancelled', 'no_show'])
+                ->exists();
 
-            if ($exists) {
-    return redirect()
-        ->route('appointments.book')
-        ->withErrors([
-            'appointment_time' => 'This time slot has already been booked. Please choose another available slot.'
-        ]);
-}
+            if ($slotAlreadyBooked) {
+                throw ValidationException::withMessages([
+                    'appointment_time' => 'This time slot has already been booked. Please choose another available slot.',
+                ]);
+            }
 
             $appointment = Appointment::create([
                 'visitor_id'       => $visitor->id,
@@ -562,5 +568,50 @@ function ($message) use ($appointment) {
 
    return view('admin.appointments.officer-rejected');
 }
+
+private function ensureDateIsOpen(string $date): void
+{
+    if ($message = $this->closedDateMessage($date)) {
+        throw ValidationException::withMessages([
+            'appointment_date' => $message,
+        ]);
+    }
 }
 
+private function ensureSlotIsAvailable(Department $department, string $date, string $time): void
+{
+    $slot = collect($department->getAvailableSlots($date))
+        ->firstWhere('time', $time);
+
+    if (! $slot) {
+        throw ValidationException::withMessages([
+            'appointment_time' => 'Please choose a valid time slot for the selected department.',
+        ]);
+    }
+
+    if (! $slot['available']) {
+        throw ValidationException::withMessages([
+            'appointment_time' => 'This time slot has already been booked. Please choose another available slot.',
+        ]);
+    }
+}
+
+private function closedDateMessage(string $date): ?string
+{
+    $dayOfWeek = Carbon::parse($date)->dayOfWeek;
+
+    if ($dayOfWeek === Carbon::SATURDAY) {
+        return 'NIA is closed on Saturdays.';
+    }
+
+    $holiday = Holiday::active()
+        ->whereDate('holiday_date', $date)
+        ->first();
+
+    if ($holiday) {
+        return "NIA is closed on {$holiday->name_en}.";
+    }
+
+    return null;
+}
+}

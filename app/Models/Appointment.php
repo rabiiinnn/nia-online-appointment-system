@@ -22,12 +22,15 @@ class Appointment extends Model
         'cancelled_at',
         'cancellation_reason',
         'agenda',
+        'approval_token',
+        'officer_reviewed_at',
     ];
 
     protected $casts = [
         'appointment_date' => 'date',
         'confirmed_at'     => 'datetime',
         'cancelled_at'     => 'datetime',
+        'officer_reviewed_at' => 'datetime',
     ];
 
     // ── Boot ─────────────────────────────────────────────────────

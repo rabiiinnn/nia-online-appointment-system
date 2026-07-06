@@ -62,12 +62,17 @@ class Department extends Model
         $end      = \Carbon\Carbon::parse($date . ' ' . $this->working_end);
         $duration = $this->slot_duration;
 
-        // Count booked appointments per time slot
-        $booked = $this->appointments()
-                       ->whereDate('appointment_date', $date)
-                       ->whereNotIn('status', ['cancelled', 'no_show'])
-                       ->get()
-                       ->groupBy('appointment_time');
+        $appointments = $this->appointments()
+            ->whereDate('appointment_date', $date)
+            ->whereNotIn('status', ['cancelled', 'no_show'])
+            ->get();
+
+        $dailyLimitReached = $appointments->count() >= $this->max_appointments_per_day;
+
+        // Normalize database TIME values like 09:00:00 to the UI value 09:00.
+        $booked = $appointments->groupBy(
+            fn ($appointment) => \Carbon\Carbon::parse($appointment->appointment_time)->format('H:i')
+        );
 
         while ($start < $end) {
             $timeKey = $start->format('H:i');
@@ -76,7 +81,7 @@ class Department extends Model
             $slots[] = [
                 'time'      => $timeKey,
                 'label'     => $start->format('h:i A'),
-                'available' => $count < 1, // one appointment per slot
+                'available' => ! $dailyLimitReached && $count < 1, // one appointment per slot
                 'count'     => $count,
             ];
 

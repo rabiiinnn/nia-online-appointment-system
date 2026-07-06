@@ -36,21 +36,22 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         // Departments (Admin only)
         Route::resource('departments', DepartmentController::class);
-        Route::resource('users',\App\Http\Controllers\Admin\UserController::class);
+        Route::resource('users',\App\Http\Controllers\Admin\UserController::class)
+            ->only(['index', 'create', 'store']);
 
 
         // Appointments management
         Route::prefix('appointments')->name('appointments.')->group(function () {
-        Route::get('/', [AppointmentController::class, 'index'])->name('index');
-        Route::get('/{appointment}', [AppointmentController::class, 'show'])->name('show');
-        Route::get('/{appointment}/assign',[AppointmentController::class, 'assign'])->name('assign');
-        Route::post('/{appointment}/assign',[AppointmentController::class, 'assignStore'])->name('assign.store');
-        Route::post('/{appointment}/confirm',[AppointmentController::class, 'confirm'])->name('confirm');
-        Route::post('/{appointment}/cancel',[AppointmentController::class, 'cancel'])->name('cancel');
-        Route::post('/{appointment}/complete',[AppointmentController::class, 'markComplete'])->name('complete');
-        Route::post('/{appointment}/no-show',[AppointmentController::class, 'markNoShow'])->name('no-show');
-        Route::get('/walkin/new',[AppointmentController::class, 'walkin'])->name('walkin');
-        Route::post('/walkin/new',[AppointmentController::class, 'walkinStore'])->name('walkin.store');
+            Route::get('/', [AppointmentController::class, 'index'])->name('index');
+            Route::get('/walkin/new',[AppointmentController::class, 'walkin'])->name('walkin');
+            Route::post('/walkin/new',[AppointmentController::class, 'walkinStore'])->name('walkin.store');
+            Route::get('/{appointment}', [AppointmentController::class, 'show'])->name('show');
+            Route::get('/{appointment}/assign',[AppointmentController::class, 'assign'])->name('assign');
+            Route::post('/{appointment}/assign',[AppointmentController::class, 'assignStore'])->name('assign.store');
+            Route::post('/{appointment}/confirm',[AppointmentController::class, 'confirm'])->name('confirm');
+            Route::post('/{appointment}/cancel',[AppointmentController::class, 'cancel'])->name('cancel');
+            Route::post('/{appointment}/complete',[AppointmentController::class, 'markComplete'])->name('complete');
+            Route::post('/{appointment}/no-show',[AppointmentController::class, 'markNoShow'])->name('no-show');
 
       });
     });

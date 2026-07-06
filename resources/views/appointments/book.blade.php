@@ -17,28 +17,20 @@
 </head>
 <body class="min-h-screen">
 
-{{-- NIA Header --}}
-<div class="nia-header text-white py-4 px-6 shadow-lg">
-    <div class="max-w-4xl mx-auto flex items-center gap-4">
+    <header class="nia-header py-4 px-6 shadow-sm">
+        <div class="max-w-4xl mx-auto flex items-center gap-4">
+            <img
+                src="{{ asset('images/NEA_logo.png') }}"
+                alt="Nepal Insurance Authority"
+                class="h-12 w-auto"
+            >
 
-        <img
-            src="{{ asset('images/NEA_logo.png') }}"
-            alt="Nepal Insurance Authority"
-            class="h-12 w-auto"
-        >
-
-        
-
-    </div>
-</div>
-        
-        
-        <div class="ml-auto text-right text-sm">
-            <div class="text-blue-200">Already booked?</div>
-            <a href="{{ route('appointments.track') }}" class="underline text-white font-medium">Track your appointment</a>
+            <div class="ml-auto text-right text-sm">
+                <div class="text-gray-500">Already booked?</div>
+                <a href="{{ route('appointments.track') }}" class="underline text-blue-700 font-medium">Track your appointment</a>
+            </div>
         </div>
-    </div>
-</div>
+    </header>
 
 <div class="max-w-3xl mx-auto py-8 px-4">
 
@@ -195,9 +187,7 @@
             </div>
     {{-- Metting agenda--}}
         <div class="mt-4">
-                <label class="block text-sm font-medium text-gray-700 mb-2">
-                Agenda *
-        
+                <label class="block text-sm font-medium text-gray-700 mb-2">Agenda *</label>
 
             <textarea
                 name="agenda"

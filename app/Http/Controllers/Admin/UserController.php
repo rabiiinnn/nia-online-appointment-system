@@ -10,6 +10,12 @@ use Illuminate\Support\Facades\Hash;
 
 class UserController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware('permission:view users')->only('index');
+        $this->middleware('permission:create users')->only(['create', 'store']);
+    }
+
     public function index()
     {
         $users = User::with('department')
@@ -44,7 +50,7 @@ public function store(Request $request)
         'designation' => 'required|string|max:255',
     ]);
 
-    User::create([
+    $user = User::create([
         'name' => $request->name,
         'email' => $request->email,
         'password' => Hash::make($request->password),
@@ -52,6 +58,7 @@ public function store(Request $request)
         'designation' => $request->designation,
         'is_active' => true,
     ]);
+    $user->assignRole('staff');
 
     return redirect()
         ->route('admin.users.index')
