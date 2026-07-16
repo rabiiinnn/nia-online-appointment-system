@@ -63,10 +63,10 @@ Copy the output into Railway as `APP_KEY`.
 Railway will use the `nixpacks.toml` start command:
 
 ```bash
-php artisan migrate --force && php artisan config:cache && php artisan route:cache && php artisan view:cache && php artisan serve --host=0.0.0.0 --port=${PORT:-8080}
+php artisan migrate --force && php artisan db:seed --force && php artisan config:cache && php artisan route:cache && php artisan view:cache && php artisan serve --host=0.0.0.0 --port=${PORT:-8080}
 ```
 
-This runs migrations before starting the web server.
+This runs migrations and seeds the default permissions, departments, and demo admin accounts before starting the web server.
 
 ## Common Railway Problems
 
@@ -106,3 +106,9 @@ admin@nia.gov.np / Admin@123
 ```
 
 For official use, create real staff accounts and disable demo credentials.
+
+Admin login URL:
+
+```text
+https://your-railway-domain.up.railway.app/login
+```

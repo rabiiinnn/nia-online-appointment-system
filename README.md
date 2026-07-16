@@ -161,6 +161,13 @@ Quick Railway requirements:
 - Keep `DB_CONNECTION=mysql`.
 - Set SMTP variables if email notifications are required.
 - Railway-provided `MYSQLHOST`, `MYSQLPORT`, `MYSQLDATABASE`, `MYSQLUSER`, and `MYSQLPASSWORD` are read automatically.
+- Railway startup runs `php artisan db:seed --force`, so default departments, permissions, roles, and demo admin accounts are created automatically.
+
+Admin login path:
+
+```text
+/login
+```
 
 ## Useful Commands
 
