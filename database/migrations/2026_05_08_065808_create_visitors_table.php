@@ -1,6 +1,4 @@
 <?php
-// REPLACE your existing create_visitors_table migration with this.
-// Added citizenship_no and address for Nepal context.
  
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;

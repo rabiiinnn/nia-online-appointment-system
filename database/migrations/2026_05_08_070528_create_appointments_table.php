@@ -1,6 +1,4 @@
 <?php
-// REPLACE your existing create_appointments_table migration with this.
-// Fix: added notes, rescheduled_from; down() now drops 'appointments'
  
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;

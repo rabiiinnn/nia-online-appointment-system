@@ -1,7 +1,4 @@
 <?php
-// Run: php artisan migrate
-// This extends the base users table with NIA-specific fields.
-// Add this AFTER the default users migration.
  
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;

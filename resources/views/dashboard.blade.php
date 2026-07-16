@@ -13,7 +13,7 @@
 
             <div class="mt-3 md:mt-0">
                 <span class="px-4 py-2 rounded-full bg-blue-50 text-blue-700 text-sm font-medium shadow">
-                    Super Admin Panel
+                    {{ auth()->user()->roles->pluck('name')->map(fn($role) => ucfirst($role))->join(', ') ?: 'User' }}
                 </span>
             </div>
         </div>
@@ -25,20 +25,26 @@
             {{-- Quick Actions --}}
             <div class="flex flex-wrap gap-3 mb-6">
 
-                <a href="{{ route('admin.appointments.index') }}"
-                   class="px-5 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-medium shadow-lg hover:scale-105 transition">
-                    📅 Manage Appointments
-                </a>
+                @can('view appointments')
+                    <a href="{{ route('admin.appointments.index') }}"
+                       class="px-5 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-medium shadow-lg hover:scale-105 transition">
+                        Manage Appointments
+                    </a>
+                @endcan
 
-                <a href="{{ route('admin.appointments.walkin') }}"
-                   class="px-5 py-3 rounded-xl bg-gradient-to-r from-green-500 to-emerald-600 text-white font-medium shadow-lg hover:scale-105 transition">
-                    ➕ Register Walk-in
-                </a>
+                @can('create appointments')
+                    <a href="{{ route('admin.appointments.walkin') }}"
+                       class="px-5 py-3 rounded-xl bg-gradient-to-r from-green-500 to-emerald-600 text-white font-medium shadow-lg hover:scale-105 transition">
+                        Register Walk-in
+                    </a>
+                @endcan
 
-                <a href="{{ route('admin.departments.index') }}"
-                   class="px-5 py-3 rounded-xl bg-gradient-to-r from-purple-500 to-pink-600 text-white font-medium shadow-lg hover:scale-105 transition">
-                    🏢 Departments
-                </a>
+                @can('view departments')
+                    <a href="{{ route('admin.departments.index') }}"
+                       class="px-5 py-3 rounded-xl bg-gradient-to-r from-purple-500 to-pink-600 text-white font-medium shadow-lg hover:scale-105 transition">
+                        Departments
+                    </a>
+                @endcan
 
             </div>
 
@@ -53,7 +59,7 @@
                                 {{ $stats['today_total'] }}
                             </h3>
                         </div>
-                        <div class="text-4xl">📅</div>
+                        <div class="text-sm font-semibold text-blue-600">TODAY</div>
                     </div>
                 </div>
 
@@ -65,7 +71,7 @@
                                 {{ $stats['today_pending'] }}
                             </h3>
                         </div>
-                        <div class="text-4xl">⏳</div>
+                        <div class="text-sm font-semibold text-yellow-600">PENDING</div>
                     </div>
                 </div>
 
@@ -77,7 +83,7 @@
                                 {{ $stats['today_confirmed'] }}
                             </h3>
                         </div>
-                        <div class="text-4xl">✅</div>
+                        <div class="text-sm font-semibold text-green-600">CONFIRMED</div>
                     </div>
                 </div>
 
@@ -89,7 +95,7 @@
                                 {{ $stats['today_completed'] }}
                             </h3>
                         </div>
-                        <div class="text-4xl">🎯</div>
+                        <div class="text-sm font-semibold text-purple-600">DONE</div>
                     </div>
                 </div>
 
@@ -121,15 +127,15 @@
 
             </div>
 
-            {{-- Smart Insights --}}
+            {{-- Operational Insights --}}
             <div class="bg-gradient-to-r from-indigo-600 to-blue-700 text-white rounded-3xl shadow-2xl p-6 mb-6">
                 <div class="flex items-center justify-between">
                     <h3 class="text-xl font-bold">
-                        🤖 Smart Insights
+                        Operational Insights
                     </h3>
 
                     <span class="bg-white/20 px-3 py-1 rounded-full text-xs">
-                        AI Analysis
+                        Live Summary
                     </span>
                 </div>
 
@@ -302,4 +308,3 @@
         </div>
     </div>
 </x-app-layout>
-

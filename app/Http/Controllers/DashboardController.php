@@ -13,23 +13,32 @@ class DashboardController extends Controller
     public function __invoke()
     {
         $user = auth()->user();
+        $staffOnly = $user->isStaff() && ! $user->isAdmin() && ! $user->isReceptionist();
+        $appointmentScope = Appointment::query()
+            ->when($staffOnly, fn ($query) => $query->where('user_id', $user->id));
 
         $stats = [
-            'today_total'      => Appointment::today()->count(),
-            'today_pending'    => Appointment::today()->where('status', 'pending')->count(),
-            'today_confirmed'  => Appointment::today()->where('status', 'confirmed')->count(),
-            'today_completed'  => Appointment::today()->where('status', 'completed')->count(),
-            'month_total'      => Appointment::whereMonth('appointment_date', now()->month)->count(),
-            'total_visitors'   => Visitor::count(),
+            'today_total'      => (clone $appointmentScope)->today()->count(),
+            'today_pending'    => (clone $appointmentScope)->today()->where('status', 'pending')->count(),
+            'today_confirmed'  => (clone $appointmentScope)->today()->where('status', 'confirmed')->count(),
+            'today_completed'  => (clone $appointmentScope)->today()->where('status', 'completed')->count(),
+            'month_total'      => (clone $appointmentScope)->whereMonth('appointment_date', now()->month)->count(),
+            'total_visitors'   => $staffOnly
+                ? (clone $appointmentScope)->distinct('visitor_id')->count('visitor_id')
+                : Visitor::count(),
             'total_departments'=> Department::active()->count(),
         ];
 
-        $todayAppointments = Appointment::today()
+        $todayAppointments = Appointment::query()
+            ->when($staffOnly, fn ($query) => $query->where('user_id', $user->id))
+            ->today()
             ->with(['visitor', 'department', 'staff'])
             ->orderBy('appointment_time')
             ->get();
 
-        $recentAppointments = Appointment::with(['visitor', 'department'])
+        $recentAppointments = Appointment::query()
+            ->when($staffOnly, fn ($query) => $query->where('user_id', $user->id))
+            ->with(['visitor', 'department'])
             ->latest()
             ->limit(5)
             ->get();

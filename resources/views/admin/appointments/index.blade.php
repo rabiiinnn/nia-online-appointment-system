@@ -89,7 +89,9 @@
                                 <div class="flex items-center gap-2">
                                     <a href="{{ route('admin.appointments.show', $apt) }}" class="text-blue-600 hover:underline text-xs">View</a>
                                     @if($apt->status === 'pending')
-                                    <a href="{{ route('admin.appointments.assign', $apt) }}"class="text-purple-600 hover:underline text-xs">Assign</a>
+                                    @can('edit appointments')
+                                    <a href="{{ route('admin.appointments.assign', $apt) }}" class="text-purple-600 hover:underline text-xs">Assign</a>
+                                    @endcan
                         @can('confirm appointments')
                             <form action="{{ route('admin.appointments.confirm', $apt) }}"
                                  method="POST"
@@ -124,7 +126,7 @@
                         </tr>
                         @empty
                         <tr>
-                            <td colspan="6" class="text-center py-12 text-gray-400">No appointments found.</td>
+                            <td colspan="7" class="text-center py-12 text-gray-400">No appointments found.</td>
                         </tr>
                         @endforelse
                     </tbody>

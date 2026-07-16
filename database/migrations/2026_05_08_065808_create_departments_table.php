@@ -1,6 +1,4 @@
 <?php
-// REPLACE your existing create_departments_table migration with this.
-// Fix: down() now correctly drops 'departments'
  
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
