@@ -4,6 +4,7 @@ use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Admin\DepartmentController;
+use App\Http\Controllers\Admin\ReportController;
 use Illuminate\Support\Facades\Route;
 
 // ── PUBLIC ROUTES ────────────────────────────────────────────────
@@ -39,6 +40,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::resource('users',\App\Http\Controllers\Admin\UserController::class)
             ->only(['index', 'create', 'store']);
 
+        Route::get('reports', ReportController::class)->name('reports.index');
+
 
         // Appointments management
         Route::prefix('appointments')->name('appointments.')->group(function () {
@@ -58,8 +61,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
 });
 
-Route::get('/officer/approve/{appointment}',[AppointmentController::class, 'officerApprove'])->name('officer.approve');
-Route::get('/officer/reject/{appointment}',[AppointmentController::class, 'officerReject'])->name('officer.reject');
+Route::middleware(['signed', 'throttle:10,1'])->group(function () {
+    Route::get('/officer/review/{appointment}', [AppointmentController::class, 'officerReview'])
+        ->name('officer.review');
+    Route::post('/officer/approve/{appointment}', [AppointmentController::class, 'officerApprove'])
+        ->name('officer.approve');
+    Route::post('/officer/reject/{appointment}', [AppointmentController::class, 'officerReject'])
+        ->name('officer.reject');
+});
 
 
 require __DIR__ . '/auth.php';

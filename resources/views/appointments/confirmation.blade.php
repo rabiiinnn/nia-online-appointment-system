@@ -16,7 +16,6 @@ new \DateTime($appointment->appointment_date->format('Y-m-d'))
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Appointment Confirmed — NIA</title>
 
-```
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 
 @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -27,7 +26,6 @@ new \DateTime($appointment->appointment_date->format('Y-m-d'))
         background: #f0f4f8;
     }
 </style>
-```
 
 </head>
 
@@ -35,7 +33,6 @@ new \DateTime($appointment->appointment_date->format('Y-m-d'))
 
 <div class="max-w-lg w-full">
 
-```
 <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
 
     <div class="bg-green-50 border-b border-green-100 p-8 text-center">
@@ -146,7 +143,6 @@ new \DateTime($appointment->appointment_date->format('Y-m-d'))
 <p class="text-center text-xs text-gray-400 mt-4">
     Nepal Insurance Authority • Kathmandu, Nepal
 </p>
-```
 
 </div>
 
