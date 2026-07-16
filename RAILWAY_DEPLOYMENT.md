@@ -46,7 +46,7 @@ MYSQLUSER
 MYSQLPASSWORD
 ```
 
-The app now reads those automatically, so you do not need to manually duplicate them into `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD`.
+The app reads those automatically and gives them priority over `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD`. This prevents accidental `DB_HOST=127.0.0.1` crashes on Railway.
 
 ## Generate `APP_KEY`
 
