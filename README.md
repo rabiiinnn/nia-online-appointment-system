@@ -169,6 +169,17 @@ Admin login path:
 /login
 ```
 
+For company handover, set these Railway variables before redeploying:
+
+```env
+SEED_ADMIN_NAME="Company Administrator"
+SEED_ADMIN_EMAIL=company-admin@example.com
+SEED_ADMIN_PASSWORD=change-this-strong-password
+SEED_ADMIN_PHONE=9800000000
+```
+
+The seeder will create or update that account and assign the `admin` role.
+
 ## Useful Commands
 
 ```bash

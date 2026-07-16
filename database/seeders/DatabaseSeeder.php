@@ -141,9 +141,26 @@ class DatabaseSeeder extends Seeder
                 'name'     => 'NIA Administrator',
                 'password' => Hash::make('Admin@123'),
                 'phone'    => '9800000001',
+                'email_verified_at' => now(),
             ]
         );
         $adminUser->assignRole('admin');
+
+        if (env('SEED_ADMIN_EMAIL') && env('SEED_ADMIN_PASSWORD')) {
+            $companyAdmin = User::updateOrCreate(
+                ['email' => env('SEED_ADMIN_EMAIL')],
+                [
+                    'name' => env('SEED_ADMIN_NAME', 'Company Administrator'),
+                    'password' => Hash::make(env('SEED_ADMIN_PASSWORD')),
+                    'phone' => env('SEED_ADMIN_PHONE'),
+                    'designation' => 'Administrator',
+                    'is_active' => true,
+                    'email_verified_at' => now(),
+                ]
+            );
+
+            $companyAdmin->assignRole('admin');
+        }
 
         // Receptionist
         $recUser = User::firstOrCreate(
@@ -154,6 +171,7 @@ class DatabaseSeeder extends Seeder
                 'phone'         => '9800000002',
                 'department_id' => $licDept?->id,
                 'designation'   => 'Receptionist',
+                'email_verified_at' => now(),
             ]
         );
         $recUser->assignRole('receptionist');
@@ -167,12 +185,16 @@ class DatabaseSeeder extends Seeder
                 'phone'         => '9800000003',
                 'department_id' => $cgrDept?->id,
                 'designation'   => 'Section Officer',
+                'email_verified_at' => now(),
             ]
         );
         $staffUser->assignRole('staff');
 
         $this->command->info('✅ NIA system seeded successfully!');
         $this->command->info('   Admin: admin@nia.gov.np / Admin@123');
+        if (env('SEED_ADMIN_EMAIL')) {
+            $this->command->info('   Company Admin: ' . env('SEED_ADMIN_EMAIL') . ' / configured in environment');
+        }
         $this->command->info('   Reception: reception@nia.gov.np / Reception@123');
         $this->command->info('   Staff: staff@nia.gov.np / Staff@123');
     }

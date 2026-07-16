@@ -26,6 +26,11 @@ SESSION_DRIVER=database
 QUEUE_CONNECTION=sync
 LOG_CHANNEL=stderr
 
+SEED_ADMIN_NAME="Company Administrator"
+SEED_ADMIN_EMAIL=company-admin@example.com
+SEED_ADMIN_PASSWORD=change-this-strong-password
+SEED_ADMIN_PHONE=9800000000
+
 MAIL_MAILER=smtp
 MAIL_HOST=your-smtp-host
 MAIL_PORT=587
@@ -112,3 +117,5 @@ Admin login URL:
 ```text
 https://your-railway-domain.up.railway.app/login
 ```
+
+To create a real company admin, set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` in Railway variables, redeploy, then log in with those credentials. After handover, remove or rotate any demo credentials.
