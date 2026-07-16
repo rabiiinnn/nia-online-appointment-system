@@ -9,19 +9,40 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('users', function (Blueprint $table) {
-            $table->string('phone', 20)->nullable()->after('email');
-            $table->foreignId('department_id')->nullable()->after('phone')
-                  ->constrained()->onDelete('set null');
-            $table->string('designation')->nullable()->after('department_id');
-            $table->boolean('is_active')->default(true)->after('designation');
+            if (! Schema::hasColumn('users', 'phone')) {
+                $table->string('phone', 20)->nullable()->after('email');
+            }
+
+            if (! Schema::hasColumn('users', 'department_id')) {
+                $table->foreignId('department_id')->nullable()->after('phone')
+                    ->constrained()->onDelete('set null');
+            }
+
+            if (! Schema::hasColumn('users', 'designation')) {
+                $table->string('designation')->nullable()->after('department_id');
+            }
+
+            if (! Schema::hasColumn('users', 'is_active')) {
+                $table->boolean('is_active')->default(true)->after('designation');
+            }
         });
     }
  
     public function down(): void
     {
         Schema::table('users', function (Blueprint $table) {
-            $table->dropForeign(['department_id']);
-            $table->dropColumn(['phone', 'department_id', 'designation', 'is_active']);
+            if (Schema::hasColumn('users', 'department_id')) {
+                $table->dropForeign(['department_id']);
+            }
+
+            $columns = array_filter(
+                ['phone', 'department_id', 'designation', 'is_active'],
+                fn ($column) => Schema::hasColumn('users', $column)
+            );
+
+            if ($columns) {
+                $table->dropColumn($columns);
+            }
         });
     }
 };
