@@ -131,20 +131,26 @@ class DatabaseSeeder extends Seeder
 
         $licDept = Department::where('code', 'LIC')->first();
         $cgrDept = Department::where('code', 'CGR')->first();
+        $seedDemoAccounts = filter_var(
+            env('SEED_DEMO_ACCOUNTS', app()->environment('local') ? 'true' : 'false'),
+            FILTER_VALIDATE_BOOLEAN
+        );
 
         // ── 4. Create Users ──────────────────────────────────────
 
-        // Super Admin
-        $adminUser = User::firstOrCreate(
-            ['email' => 'admin@nia.gov.np'],
-            [
-                'name'     => 'NIA Administrator',
-                'password' => Hash::make('Admin@123'),
-                'phone'    => '9800000001',
-                'email_verified_at' => now(),
-            ]
-        );
-        $adminUser->assignRole('admin');
+        if ($seedDemoAccounts) {
+            // Super Admin
+            $adminUser = User::firstOrCreate(
+                ['email' => 'admin@nia.gov.np'],
+                [
+                    'name'     => 'NIA Administrator',
+                    'password' => Hash::make('Admin@123'),
+                    'phone'    => '9800000001',
+                    'email_verified_at' => now(),
+                ]
+            );
+            $adminUser->assignRole('admin');
+        }
 
         if (env('SEED_ADMIN_EMAIL') && env('SEED_ADMIN_PASSWORD')) {
             $companyAdmin = User::updateOrCreate(
@@ -162,40 +168,44 @@ class DatabaseSeeder extends Seeder
             $companyAdmin->assignRole('admin');
         }
 
-        // Receptionist
-        $recUser = User::firstOrCreate(
-            ['email' => 'reception@nia.gov.np'],
-            [
-                'name'          => 'Reception Desk',
-                'password'      => Hash::make('Reception@123'),
-                'phone'         => '9800000002',
-                'department_id' => $licDept?->id,
-                'designation'   => 'Receptionist',
-                'email_verified_at' => now(),
-            ]
-        );
-        $recUser->assignRole('receptionist');
+        if ($seedDemoAccounts) {
+            // Receptionist
+            $recUser = User::firstOrCreate(
+                ['email' => 'reception@nia.gov.np'],
+                [
+                    'name'          => 'Reception Desk',
+                    'password'      => Hash::make('Reception@123'),
+                    'phone'         => '9800000002',
+                    'department_id' => $licDept?->id,
+                    'designation'   => 'Receptionist',
+                    'email_verified_at' => now(),
+                ]
+            );
+            $recUser->assignRole('receptionist');
 
-        // Staff Member
-        $staffUser = User::firstOrCreate(
-            ['email' => 'staff@nia.gov.np'],
-            [
-                'name'          => 'Ram Prasad Sharma',
-                'password'      => Hash::make('Staff@123'),
-                'phone'         => '9800000003',
-                'department_id' => $cgrDept?->id,
-                'designation'   => 'Section Officer',
-                'email_verified_at' => now(),
-            ]
-        );
-        $staffUser->assignRole('staff');
+            // Staff Member
+            $staffUser = User::firstOrCreate(
+                ['email' => 'staff@nia.gov.np'],
+                [
+                    'name'          => 'Ram Prasad Sharma',
+                    'password'      => Hash::make('Staff@123'),
+                    'phone'         => '9800000003',
+                    'department_id' => $cgrDept?->id,
+                    'designation'   => 'Section Officer',
+                    'email_verified_at' => now(),
+                ]
+            );
+            $staffUser->assignRole('staff');
+        }
 
         $this->command->info('✅ NIA system seeded successfully!');
-        $this->command->info('   Admin: admin@nia.gov.np / Admin@123');
+        if ($seedDemoAccounts) {
+            $this->command->info('   Demo Admin: admin@nia.gov.np / Admin@123');
+            $this->command->info('   Demo Reception: reception@nia.gov.np / Reception@123');
+            $this->command->info('   Demo Staff: staff@nia.gov.np / Staff@123');
+        }
         if (env('SEED_ADMIN_EMAIL')) {
             $this->command->info('   Company Admin: ' . env('SEED_ADMIN_EMAIL') . ' / configured in environment');
         }
-        $this->command->info('   Reception: reception@nia.gov.np / Reception@123');
-        $this->command->info('   Staff: staff@nia.gov.np / Staff@123');
     }
 }

@@ -13,10 +13,10 @@ Route::redirect('/', '/appointment/book');
 
 // Online Appointment Booking (no login required)
 Route::prefix('appointment')->name('appointments.')->group(function () {
-    Route::get('/book',           [AppointmentController::class, 'book'])->name('book');
-    Route::post('/book',          [AppointmentController::class, 'store'])->name('store');
-    Route::get('/slots',          [AppointmentController::class, 'getSlots'])->name('slots');  // AJAX
-    Route::get('/track',          [AppointmentController::class, 'track'])->name('track');
+    Route::get('/book',           [AppointmentController::class, 'book'])->middleware('throttle:60,1')->name('book');
+    Route::post('/book',          [AppointmentController::class, 'store'])->middleware('throttle:5,1')->name('store');
+    Route::get('/slots',          [AppointmentController::class, 'getSlots'])->middleware('throttle:60,1')->name('slots');  // AJAX
+    Route::get('/track',          [AppointmentController::class, 'track'])->middleware('throttle:20,1')->name('track');
     Route::get('/confirmation/{code}', [AppointmentController::class, 'confirmation'])->name('confirmation');
 });
 

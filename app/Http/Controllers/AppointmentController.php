@@ -122,20 +122,22 @@ class AppointmentController extends Controller
     }
 
     /** Public: check appointment status by code */
-    public function track(Request $request)
+public function track(Request $request)
 {
     $appointment = null;
 
     if ($request->code) {
+        $validated = $request->validate([
+            'code' => 'required|string|max:20',
+            'phone' => ['required', 'string', 'regex:/^9[678]\d{8}$/'],
+        ]);
 
         $appointment = Appointment::with([
             'visitor',
             'department'
         ])
-        ->where(
-            'appointment_code',
-            $request->code
-        )
+        ->where('appointment_code', $validated['code'])
+        ->whereHas('visitor', fn ($query) => $query->where('phone', $validated['phone']))
         ->first();
     }
 

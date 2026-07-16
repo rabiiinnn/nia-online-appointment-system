@@ -16,10 +16,24 @@
             style="padding:10px;width:300px;"
         >
 
+        <input
+            type="text"
+            name="phone"
+            placeholder="Enter Phone Number"
+            value="{{ request('phone') }}"
+            style="padding:10px;width:300px;"
+        >
+
         <button type="submit">
             Track
         </button>
     </form>
+
+    @if($errors->any())
+        <p style="color:red;">
+            {{ $errors->first() }}
+        </p>
+    @endif
 
     @if($appointment)
 
@@ -55,7 +69,7 @@
     @elseif(request('code'))
 
         <p style="color:red;">
-            Appointment not found.
+            Appointment not found. Please check both appointment code and phone number.
         </p>
 
     @endif

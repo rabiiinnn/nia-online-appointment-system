@@ -126,7 +126,7 @@ new \DateTime($appointment->appointment_date->format('Y-m-d'))
 
     <div class="border-t border-gray-100 p-6 flex gap-3">
 
-        <a href="{{ route('appointments.track') }}?code={{ $appointment->appointment_code }}"
+        <a href="{{ route('appointments.track') }}?code={{ $appointment->appointment_code }}&phone={{ $appointment->visitor->phone }}"
            class="flex-1 text-center bg-blue-600 text-white font-medium py-2.5 rounded-lg hover:bg-blue-700 transition-colors text-sm">
             Track Status
         </a>
