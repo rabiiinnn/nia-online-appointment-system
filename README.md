@@ -150,6 +150,18 @@ Before using this system officially:
 - Change seeded/demo passwords.
 - Test booking, tracking, login, walk-in registration, officer review, and reporting before going live.
 
+## Railway Deployment
+
+This repository includes `nixpacks.toml` and `RAILWAY_DEPLOYMENT.md` for Railway hosting.
+
+Quick Railway requirements:
+
+- Add a MySQL service in Railway.
+- Set `APP_KEY`, `APP_ENV=production`, `APP_DEBUG=false`, and `APP_URL`.
+- Keep `DB_CONNECTION=mysql`.
+- Set SMTP variables if email notifications are required.
+- Railway-provided `MYSQLHOST`, `MYSQLPORT`, `MYSQLDATABASE`, `MYSQLUSER`, and `MYSQLPASSWORD` are read automatically.
+
 ## Useful Commands
 
 ```bash
