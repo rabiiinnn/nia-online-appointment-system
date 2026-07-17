@@ -9,11 +9,13 @@ use App\Models\Visitor;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use App\Models\User;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 
 
@@ -258,7 +260,7 @@ public function assignStore(Request $request, Appointment $appointment)
         ]
     );
 
-    Mail::send(
+    $emailSent = $this->sendMailSafely(
         'emails.appointment-assigned',
         compact('appointment', 'officer', 'reviewUrl'),
         function ($message) use ($officer, $appointment) {
@@ -267,9 +269,13 @@ public function assignStore(Request $request, Appointment $appointment)
         }
     );
 
+    $message = $emailSent
+        ? 'Officer assigned successfully and email sent.'
+        : 'Officer assigned successfully, but email could not be sent. Please check Railway SMTP variables.';
+
     return redirect()
         ->route('admin.appointments.index')
-        ->with('success', 'Officer assigned successfully and email sent.');
+        ->with($emailSent ? 'success' : 'warning', $message);
 }
 
     public function confirm(Appointment $appointment)
@@ -279,7 +285,7 @@ public function assignStore(Request $request, Appointment $appointment)
     $appointment->confirm();
 
     if ($appointment->visitor && $appointment->visitor->email) {
-        Mail::send(
+        $emailSent = $this->sendMailSafely(
             'emails.appointment-confirmed',
             compact('appointment'),
             function ($message) use ($appointment) {
@@ -289,9 +295,13 @@ public function assignStore(Request $request, Appointment $appointment)
         );
     }
 
+    $message = isset($emailSent) && ! $emailSent
+        ? "Appointment {$appointment->appointment_code} confirmed, but email could not be sent."
+        : "Appointment {$appointment->appointment_code} confirmed and email sent.";
+
     return back()->with(
-        'success',
-        "Appointment {$appointment->appointment_code} confirmed and email sent."
+        isset($emailSent) && ! $emailSent ? 'warning' : 'success',
+        $message
     );
 }
 
@@ -426,7 +436,7 @@ public function officerApprove(Request $request, Appointment $appointment)
     ]);
 
     if ($appointment->visitor?->email) {
-        Mail::send(
+        $this->sendMailSafely(
             'emails.appointment-confirmed',
             compact('appointment'),
             function ($message) use ($appointment) {
@@ -454,7 +464,7 @@ public function officerReject(Request $request, Appointment $appointment)
     ]);
 
     if ($appointment->visitor?->email) {
-        Mail::send(
+        $this->sendMailSafely(
             'emails.appointment-rejected',
             compact('appointment'),
             function ($message) use ($appointment) {
@@ -477,6 +487,21 @@ private function ensureValidOfficerToken(Request $request, Appointment $appointm
         throw ValidationException::withMessages([
             'appointment' => 'This appointment has already been reviewed.',
         ]);
+    }
+}
+
+private function sendMailSafely(string $view, array $data, callable $callback): bool
+{
+    try {
+        Mail::send($view, $data, $callback);
+        return true;
+    } catch (Throwable $exception) {
+        Log::error('Appointment email could not be sent.', [
+            'view' => $view,
+            'message' => $exception->getMessage(),
+        ]);
+
+        return false;
     }
 }
 
