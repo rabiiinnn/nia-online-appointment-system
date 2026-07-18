@@ -158,11 +158,18 @@
                     <div class="bg-white/10 rounded-xl p-4 backdrop-blur">
                         <p class="text-sm opacity-80">Pending Requests</p>
                         <h4 class="text-lg font-bold">
-                            {{ $stats['today_pending'] }}
+                            {{ $stats['pending_total'] }}
                         </h4>
                     </div>
 
                 </div>
+
+                @can('edit appointments')
+                    <div class="mt-4 rounded-xl bg-white/10 p-4 text-sm">
+                        <span class="font-semibold">{{ $stats['unassigned_total'] }}</span>
+                        pending appointment{{ $stats['unassigned_total'] === 1 ? '' : 's' }} still need officer assignment.
+                    </div>
+                @endcan
             </div>
 
             {{-- Recent Appointments --}}

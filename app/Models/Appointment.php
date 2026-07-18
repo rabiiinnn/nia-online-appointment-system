@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Str;
 
 class Appointment extends Model
 {
@@ -28,8 +27,8 @@ class Appointment extends Model
 
     protected $casts = [
         'appointment_date' => 'date',
-        'confirmed_at'     => 'datetime',
-        'cancelled_at'     => 'datetime',
+        'confirmed_at' => 'datetime',
+        'cancelled_at' => 'datetime',
         'officer_reviewed_at' => 'datetime',
     ];
 
@@ -48,9 +47,10 @@ class Appointment extends Model
 
     public static function generateCode(): string
     {
-        $year   = now()->year;
-        $last   = static::whereYear('created_at', $year)->max('id') ?? 0;
-        $next   = str_pad($last + 1, 5, '0', STR_PAD_LEFT);
+        $year = now()->year;
+        $last = static::whereYear('created_at', $year)->max('id') ?? 0;
+        $next = str_pad($last + 1, 5, '0', STR_PAD_LEFT);
+
         return "NIA-{$year}-{$next}";
     }
 
@@ -74,6 +74,11 @@ class Appointment extends Model
     public function rescheduledFrom()
     {
         return $this->belongsTo(Appointment::class, 'rescheduled_from');
+    }
+
+    public function activities()
+    {
+        return $this->hasMany(AppointmentActivity::class)->latest();
     }
 
     // ── Scopes ───────────────────────────────────────────────────
@@ -103,13 +108,13 @@ class Appointment extends Model
     public function getStatusBadgeClass(): string
     {
         return match ($this->status) {
-            'pending'     => 'bg-yellow-100 text-yellow-800',
-            'confirmed'   => 'bg-blue-100 text-blue-800',
-            'completed'   => 'bg-green-100 text-green-800',
-            'cancelled'   => 'bg-red-100 text-red-800',
+            'pending' => 'bg-yellow-100 text-yellow-800',
+            'confirmed' => 'bg-blue-100 text-blue-800',
+            'completed' => 'bg-green-100 text-green-800',
+            'cancelled' => 'bg-red-100 text-red-800',
             'rescheduled' => 'bg-purple-100 text-purple-800',
-            'no_show'     => 'bg-gray-100 text-gray-800',
-            default       => 'bg-gray-100 text-gray-800',
+            'no_show' => 'bg-gray-100 text-gray-800',
+            default => 'bg-gray-100 text-gray-800',
         };
     }
 
@@ -121,8 +126,8 @@ class Appointment extends Model
     public function cancel(string $reason = ''): void
     {
         $this->update([
-            'status'              => 'cancelled',
-            'cancelled_at'        => now(),
+            'status' => 'cancelled',
+            'cancelled_at' => now(),
             'cancellation_reason' => $reason,
         ]);
     }

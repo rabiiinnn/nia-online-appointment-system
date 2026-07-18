@@ -15,6 +15,33 @@
     <div class="py-8">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
+            <div class="grid grid-cols-2 md:grid-cols-6 gap-3 mb-6">
+                <div class="bg-white rounded-xl border border-gray-100 shadow-sm p-4">
+                    <p class="text-xs uppercase text-gray-500">Total</p>
+                    <p class="text-2xl font-bold text-gray-900">{{ $summary['total'] }}</p>
+                </div>
+                <div class="bg-white rounded-xl border border-gray-100 shadow-sm p-4">
+                    <p class="text-xs uppercase text-gray-500">Pending</p>
+                    <p class="text-2xl font-bold text-yellow-600">{{ $summary['pending'] }}</p>
+                </div>
+                <div class="bg-white rounded-xl border border-gray-100 shadow-sm p-4">
+                    <p class="text-xs uppercase text-gray-500">Confirmed</p>
+                    <p class="text-2xl font-bold text-blue-600">{{ $summary['confirmed'] }}</p>
+                </div>
+                <div class="bg-white rounded-xl border border-gray-100 shadow-sm p-4">
+                    <p class="text-xs uppercase text-gray-500">Completed</p>
+                    <p class="text-2xl font-bold text-green-600">{{ $summary['completed'] }}</p>
+                </div>
+                <div class="bg-white rounded-xl border border-gray-100 shadow-sm p-4">
+                    <p class="text-xs uppercase text-gray-500">Cancelled</p>
+                    <p class="text-2xl font-bold text-red-600">{{ $summary['cancelled'] }}</p>
+                </div>
+                <div class="bg-white rounded-xl border border-gray-100 shadow-sm p-4">
+                    <p class="text-xs uppercase text-gray-500">No-show</p>
+                    <p class="text-2xl font-bold text-gray-700">{{ $summary['no_show'] }}</p>
+                </div>
+            </div>
+
             {{-- Filters --}}
             <form method="GET" class="bg-white rounded-xl border border-gray-100 shadow-sm p-4 mb-6">
                 <div class="grid grid-cols-2 md:grid-cols-5 gap-3">

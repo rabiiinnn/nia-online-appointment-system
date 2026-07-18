@@ -36,9 +36,10 @@
                         name="user_id"
                         class="w-full border rounded-lg px-3 py-2 mb-4"
                         required
+                        @disabled($users->isEmpty())
                     >
                         <option value="">
-                            Select Officer
+                            {{ $users->isEmpty() ? 'No active officers found for this department' : 'Select Officer' }}
                         </option>
 
                         @foreach($users as $user)
@@ -51,9 +52,16 @@
                         @endforeach
                     </select>
 
+                    @if($users->isEmpty())
+                        <div class="mb-4 rounded-lg border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
+                            Create an active officer/staff user in the {{ $appointment->department->name }} department before assigning this appointment.
+                        </div>
+                    @endif
+
                     <button
                         type="submit"
                         class="bg-blue-600 text-white px-4 py-2 rounded-lg"
+                        @disabled($users->isEmpty())
                     >
                         Save Assignment
                     </button>

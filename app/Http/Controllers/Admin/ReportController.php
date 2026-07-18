@@ -32,9 +32,19 @@ class ReportController extends Controller
             $query->whereDate('appointment_date', '<=', $request->date_to);
         }
 
+        $summaryQuery = clone $query;
+        $summary = [
+            'total' => (clone $summaryQuery)->count(),
+            'pending' => (clone $summaryQuery)->where('status', 'pending')->count(),
+            'confirmed' => (clone $summaryQuery)->where('status', 'confirmed')->count(),
+            'completed' => (clone $summaryQuery)->where('status', 'completed')->count(),
+            'cancelled' => (clone $summaryQuery)->where('status', 'cancelled')->count(),
+            'no_show' => (clone $summaryQuery)->where('status', 'no_show')->count(),
+        ];
+
         $appointments = $query->paginate(25)->withQueryString();
         $departments = Department::active()->orderBy('name')->get();
 
-        return view('admin.reports.index', compact('appointments', 'departments'));
+        return view('admin.reports.index', compact('appointments', 'departments', 'summary'));
     }
 }

@@ -1,10 +1,10 @@
 <x-app-layout>
 
-    <div class="max-w-2xl mx-auto p-6">
+    <x-slot name="header">
+        <h2 class="font-semibold text-xl text-gray-800">Add Official User</h2>
+    </x-slot>
 
-        <h2 class="text-xl font-bold mb-6">
-            Add Officer
-        </h2>
+    <div class="max-w-2xl mx-auto p-6">
 
         <form method="POST"
               action="{{ route('admin.users.store') }}">
@@ -16,8 +16,10 @@
 
                 <input type="text"
                        name="name"
+                       value="{{ old('name') }}"
                        class="w-full border rounded p-2"
                        required>
+                @error('name') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
             </div>
 
             <div class="mb-4">
@@ -25,8 +27,21 @@
 
                 <input type="email"
                        name="email"
+                       value="{{ old('email') }}"
                        class="w-full border rounded p-2"
                        required>
+                @error('email') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
+            </div>
+
+            <div class="mb-4">
+                <label>Phone</label>
+
+                <input type="text"
+                       name="phone"
+                       value="{{ old('phone') }}"
+                       class="w-full border rounded p-2"
+                       placeholder="98XXXXXXXX">
+                @error('phone') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
             </div>
 
             <div class="mb-4">
@@ -36,6 +51,21 @@
                        name="password"
                        class="w-full border rounded p-2"
                        required>
+                @error('password') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
+            </div>
+
+            <div class="mb-4">
+                <label>Role</label>
+
+                <select name="role"
+                        class="w-full border rounded p-2"
+                        required>
+                    <option value="">Select Role</option>
+                    <option value="staff" @selected(old('role') === 'staff')>Officer / Staff</option>
+                    <option value="receptionist" @selected(old('role') === 'receptionist')>Receptionist</option>
+                    <option value="admin" @selected(old('role') === 'admin')>Administrator</option>
+                </select>
+                @error('role') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
             </div>
 
             <div class="mb-4">
@@ -51,13 +81,15 @@
 
                     @foreach($departments as $department)
 
-                        <option value="{{ $department->id }}">
+                        <option value="{{ $department->id }}" @selected(old('department_id') == $department->id)>
                             {{ $department->name }}
                         </option>
 
                     @endforeach
 
                 </select>
+                <p class="text-sm text-gray-500 mt-1">Required for officers and receptionists.</p>
+                @error('department_id') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
             </div>
 
             <div class="mb-4">
@@ -65,15 +97,17 @@
 
                 <input type="text"
                        name="designation"
+                       value="{{ old('designation') }}"
                        class="w-full border rounded p-2"
-                       placeholder="IT Officer"
+                       placeholder="Section Officer"
                        required>
+                @error('designation') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
             </div>
 
             <button type="submit"
                     class="bg-blue-600 text-white px-4 py-2 rounded">
 
-                Save Officer
+                Save User
 
             </button>
 

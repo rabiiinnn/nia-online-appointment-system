@@ -5,19 +5,17 @@ namespace App\Http\Controllers;
 use App\Models\Appointment;
 use App\Models\Department;
 use App\Models\Holiday;
+use App\Models\User;
 use App\Models\Visitor;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use App\Models\User;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Str;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
-
-
 
 class AppointmentController extends Controller
 {
@@ -27,6 +25,7 @@ class AppointmentController extends Controller
     public function book()
     {
         $departments = Department::active()->orderBy('name')->get();
+
         return view('appointments.book', compact('departments'));
     }
 
@@ -35,7 +34,7 @@ class AppointmentController extends Controller
     {
         $request->validate([
             'department_id' => 'required|exists:departments,id',
-            'date'          => 'required|date|after_or_equal:today',
+            'date' => 'required|date|after_or_equal:today',
         ]);
 
         $department = Department::active()->findOrFail($request->department_id);
@@ -53,17 +52,17 @@ class AppointmentController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'full_name'       => 'required|string|max:100',
-            'phone'           => ['required', 'string', 'regex:/^9[678]\d{8}$/'],
-            'email'           => 'required|email|max:100',
-            'citizenship_no'  => 'nullable|string|max:50',
-            'company_name'    => 'nullable|string|max:100',
-            'address'         => 'nullable|string|max:200',
-            'department_id'   => 'required|exists:departments,id',
-            'appointment_date'=> 'required|date|after_or_equal:today',
-            'appointment_time'=> 'required|date_format:H:i',
-            'purpose'         => 'required|string|max:500',
-            'agenda'          => 'required|string|max:1000',
+            'full_name' => 'required|string|max:100',
+            'phone' => ['required', 'string', 'regex:/^9[678]\d{8}$/'],
+            'email' => 'required|email|max:100',
+            'citizenship_no' => 'nullable|string|max:50',
+            'company_name' => 'nullable|string|max:100',
+            'address' => 'nullable|string|max:200',
+            'department_id' => 'required|exists:departments,id',
+            'appointment_date' => 'required|date|after_or_equal:today',
+            'appointment_time' => 'required|date_format:H:i',
+            'purpose' => 'required|string|max:500',
+            'agenda' => 'required|string|max:1000',
         ]);
 
         $department = Department::active()->findOrFail($validated['department_id']);
@@ -79,11 +78,11 @@ class AppointmentController extends Controller
             $visitor = Visitor::firstOrCreate(
                 ['phone' => $validated['phone']],
                 [
-                    'full_name'      => $validated['full_name'],
-                    'email'          => $validated['email'] ?? null,
+                    'full_name' => $validated['full_name'],
+                    'email' => $validated['email'] ?? null,
                     'citizenship_no' => $validated['citizenship_no'] ?? null,
-                    'company_name'   => $validated['company_name'] ?? null,
-                    'address'        => $validated['address'] ?? null,
+                    'company_name' => $validated['company_name'] ?? null,
+                    'address' => $validated['address'] ?? null,
                 ]
             );
 
@@ -100,14 +99,23 @@ class AppointmentController extends Controller
             }
 
             $appointment = Appointment::create([
-                'visitor_id'       => $visitor->id,
-                'department_id'    => $validated['department_id'],
+                'visitor_id' => $visitor->id,
+                'department_id' => $validated['department_id'],
                 'appointment_date' => $validated['appointment_date'],
                 'appointment_time' => $validated['appointment_time'],
-                'purpose'          => $validated['purpose'],
-                 'agenda'           => $validated['agenda'],
-                'status'           => 'pending',
+                'purpose' => $validated['purpose'],
+                'agenda' => $validated['agenda'],
+                'status' => 'pending',
             ]);
+
+            $this->recordActivity(
+                $appointment,
+                'created',
+                'Appointment requested',
+                'Visitor submitted a public appointment request.',
+                null,
+                ['source' => 'public']
+            );
         });
 
         return redirect()->route('appointments.confirmation', $appointment->appointment_code);
@@ -117,34 +125,34 @@ class AppointmentController extends Controller
     public function confirmation(string $code)
     {
         $appointment = Appointment::where('appointment_code', $code)
-                                  ->with(['visitor', 'department'])
-                                  ->firstOrFail();
+            ->with(['visitor', 'department'])
+            ->firstOrFail();
 
         return view('appointments.confirmation', compact('appointment'));
     }
 
     /** Public: check appointment status by code */
-public function track(Request $request)
-{
-    $appointment = null;
+    public function track(Request $request)
+    {
+        $appointment = null;
 
-    if ($request->code) {
-        $validated = $request->validate([
-            'code' => 'required|string|max:20',
-            'phone' => ['required', 'string', 'regex:/^9[678]\d{8}$/'],
-        ]);
+        if ($request->code) {
+            $validated = $request->validate([
+                'code' => 'required|string|max:20',
+                'phone' => ['required', 'string', 'regex:/^9[678]\d{8}$/'],
+            ]);
 
-        $appointment = Appointment::with([
-            'visitor',
-            'department'
-        ])
-        ->where('appointment_code', $validated['code'])
-        ->whereHas('visitor', fn ($query) => $query->where('phone', $validated['phone']))
-        ->first();
+            $appointment = Appointment::with([
+                'visitor',
+                'department',
+            ])
+                ->where('appointment_code', $validated['code'])
+                ->whereHas('visitor', fn ($query) => $query->where('phone', $validated['phone']))
+                ->first();
+        }
+
+        return view('appointments.track', compact('appointment'));
     }
-
-    return view('appointments.track',compact('appointment'));
-}
 
     // ── Admin / Receptionist ──────────────────────────────────────
 
@@ -155,7 +163,7 @@ public function track(Request $request)
         abort_unless($user->can('view appointments'), 403);
 
         $query = Appointment::with(['visitor', 'department', 'staff'])
-                            ->latest('appointment_date');
+            ->latest('appointment_date');
 
         if ($user->isStaff() && ! $user->isAdmin() && ! $user->isReceptionist()) {
             $query->where('user_id', $user->id);
@@ -171,146 +179,205 @@ public function track(Request $request)
             $query->whereDate('appointment_date', $request->date);
         }
         if ($request->filled('search')) {
-            $query->whereHas('visitor', fn ($q) =>
-                $q->where('full_name', 'like', '%' . $request->search . '%')
-                  ->orWhere('phone', 'like', '%' . $request->search . '%')
-            )->orWhere('appointment_code', 'like', '%' . $request->search . '%');
+            $search = $request->search;
+
+            $query->where(function ($query) use ($search) {
+                $query->whereHas('visitor', fn ($q) => $q->where('full_name', 'like', '%'.$search.'%')
+                    ->orWhere('phone', 'like', '%'.$search.'%')
+                )->orWhere('appointment_code', 'like', '%'.$search.'%');
+            });
         }
 
         $appointments = $query->paginate(20)->withQueryString();
-        $departments  = Department::active()->get();
+        $departments = Department::active()->get();
 
         return view('admin.appointments.index', compact('appointments', 'departments'));
     }
 
     public function show(Appointment $appointment)
-{
-    $user = auth()->user();
+    {
+        $user = auth()->user();
 
-    abort_unless($user->can('view appointments'), 403);
+        abort_unless($user->can('view appointments'), 403);
 
-    if ($user->isStaff() && ! $user->isAdmin() && ! $user->isReceptionist()) {
-        abort_unless($appointment->user_id === $user->id, 403);
+        if ($user->isStaff() && ! $user->isAdmin() && ! $user->isReceptionist()) {
+            abort_unless($appointment->user_id === $user->id, 403);
+        }
+
+        $appointment->load([
+            'visitor',
+            'department',
+            'staff',
+            'rescheduledFrom',
+            'activities.actor',
+        ]);
+
+        return view('admin.appointments.show', compact('appointment'));
     }
 
-    $appointment->load([
-        'visitor',
-        'department',
-        'staff',
-        'rescheduledFrom'
-    ]);
+    public function assign(Appointment $appointment)
+    {
+        abort_unless(auth()->user()->can('edit appointments'), 403);
+        $this->ensureAppointmentStatus($appointment, ['pending']);
 
-    return view('admin.appointments.show', compact('appointment'));
-}
-public function assign(Appointment $appointment)
-{
-    abort_unless(auth()->user()->can('edit appointments'), 403);
+        $appointment->load(['visitor', 'department']);
 
-    $appointment->load(['visitor', 'department']);
+        $users = User::role('staff')
+            ->where('is_active', true)
+            ->where(
+                'department_id',
+                $appointment->department_id
+            )
+            ->orderBy('name')
+            ->get();
 
-    $users = User::where('is_active', true)
-        ->where(
-            'department_id',
-            $appointment->department_id
-        )
-        ->orderBy('name')
-        ->get();
-
-    return view(
-        'admin.appointments.assign',
-        compact('appointment', 'users')
-    );
-}
-
-public function assignStore(Request $request, Appointment $appointment)
-{
-    abort_unless(auth()->user()->can('edit appointments'), 403);
-
-    $request->validate([
-        'user_id' => [
-            'required',
-            'exists:users,id',
-            function ($attribute, $value, $fail) use ($appointment) {
-                $validOfficer = User::where('id', $value)
-                    ->where('is_active', true)
-                    ->where('department_id', $appointment->department_id)
-                    ->exists();
-
-                if (! $validOfficer) {
-                    $fail('Please choose an active officer from the appointment department.');
-                }
-            },
-        ],
-    ]);
-
-    $appointment->load(['visitor', 'department']);
-
-    $appointment->update([
-        'user_id' => $request->user_id,
-        'approval_token' => Str::random(64),
-    ]);
-
-    $officer = User::findOrFail($request->user_id);
-    $reviewUrl = URL::temporarySignedRoute(
-        'officer.review',
-        now()->addDays(2),
-        [
-            'appointment' => $appointment,
-            'token' => $appointment->approval_token,
-        ]
-    );
-
-    $emailSent = $this->sendMailSafely(
-        'emails.appointment-assigned',
-        compact('appointment', 'officer', 'reviewUrl'),
-        function ($message) use ($officer, $appointment) {
-            $message->to($officer->email)
-                ->subject("[NIA] Appointment Review Required - {$appointment->appointment_code}");
-        }
-    );
-
-    $message = $emailSent
-        ? 'Officer assigned successfully and email sent.'
-        : 'Officer assigned successfully, but email could not be sent. Please check Railway SMTP variables.';
-
-    return redirect()
-        ->route('admin.appointments.index')
-        ->with($emailSent ? 'success' : 'warning', $message);
-}
-
-    public function confirm(Appointment $appointment)
-{
-    abort_unless(auth()->user()->can('confirm appointments'), 403);
-
-    $appointment->confirm();
-
-    if ($appointment->visitor && $appointment->visitor->email) {
-        $emailSent = $this->sendMailSafely(
-            'emails.appointment-confirmed',
-            compact('appointment'),
-            function ($message) use ($appointment) {
-                $message->to($appointment->visitor->email)
-                    ->subject("[NIA] Appointment Confirmed - {$appointment->appointment_code}");
-            }
+        return view(
+            'admin.appointments.assign',
+            compact('appointment', 'users')
         );
     }
 
-    $message = isset($emailSent) && ! $emailSent
-        ? "Appointment {$appointment->appointment_code} confirmed, but email could not be sent."
-        : "Appointment {$appointment->appointment_code} confirmed and email sent.";
+    public function assignStore(Request $request, Appointment $appointment)
+    {
+        abort_unless(auth()->user()->can('edit appointments'), 403);
+        $this->ensureAppointmentStatus($appointment, ['pending']);
 
-    return back()->with(
-        isset($emailSent) && ! $emailSent ? 'warning' : 'success',
-        $message
-    );
-}
+        $request->validate([
+            'user_id' => [
+                'required',
+                'exists:users,id',
+                function ($attribute, $value, $fail) use ($appointment) {
+                    $validOfficer = User::role('staff')
+                        ->where('id', $value)
+                        ->where('is_active', true)
+                        ->where('department_id', $appointment->department_id)
+                        ->exists();
+
+                    if (! $validOfficer) {
+                        $fail('Please choose an active officer from the appointment department.');
+                    }
+                },
+            ],
+        ]);
+
+        $appointment->load(['visitor', 'department']);
+
+        $appointment->update([
+            'user_id' => $request->user_id,
+            'approval_token' => Str::random(64),
+        ]);
+
+        $officer = User::findOrFail($request->user_id);
+
+        $this->recordActivity(
+            $appointment,
+            'assigned',
+            'Officer assigned',
+            "Assigned to {$officer->name}.",
+            $request->user(),
+            ['officer_id' => $officer->id, 'officer_email' => $officer->email]
+        );
+
+        $reviewUrl = URL::temporarySignedRoute(
+            'officer.review',
+            now()->addDays(2),
+            [
+                'appointment' => $appointment,
+                'token' => $appointment->approval_token,
+            ]
+        );
+
+        $emailSent = $this->sendMailSafely(
+            'emails.appointment-assigned',
+            compact('appointment', 'officer', 'reviewUrl'),
+            function ($message) use ($officer, $appointment) {
+                $message->to($officer->email)
+                    ->subject("[NIA] Appointment Review Required - {$appointment->appointment_code}");
+            }
+        );
+
+        $message = $emailSent
+            ? 'Officer assigned successfully and email sent.'
+            : 'Officer assigned successfully, but email could not be sent. Please check Railway SMTP variables.';
+
+        if (! $emailSent) {
+            $this->recordActivity(
+                $appointment,
+                'email_failed',
+                'Officer email failed',
+                'The officer assignment was saved, but the review email could not be sent.',
+                $request->user(),
+                ['officer_id' => $officer->id, 'officer_email' => $officer->email]
+            );
+        }
+
+        return redirect()
+            ->route('admin.appointments.index')
+            ->with($emailSent ? 'success' : 'warning', $message);
+    }
+
+    public function confirm(Appointment $appointment)
+    {
+        abort_unless(auth()->user()->can('confirm appointments'), 403);
+        $this->ensureAppointmentStatus($appointment, ['pending']);
+
+        $appointment->confirm();
+
+        $this->recordActivity(
+            $appointment,
+            'confirmed',
+            'Appointment confirmed',
+            'Appointment was confirmed by administration.',
+            auth()->user()
+        );
+
+        if ($appointment->visitor && $appointment->visitor->email) {
+            $emailSent = $this->sendMailSafely(
+                'emails.appointment-confirmed',
+                compact('appointment'),
+                function ($message) use ($appointment) {
+                    $message->to($appointment->visitor->email)
+                        ->subject("[NIA] Appointment Confirmed - {$appointment->appointment_code}");
+                }
+            );
+        }
+
+        if (isset($emailSent) && ! $emailSent) {
+            $this->recordActivity(
+                $appointment,
+                'email_failed',
+                'Visitor email failed',
+                'The appointment was confirmed, but the visitor email could not be sent.',
+                auth()->user(),
+                ['visitor_email' => $appointment->visitor->email]
+            );
+        }
+
+        $message = isset($emailSent) && ! $emailSent
+            ? "Appointment {$appointment->appointment_code} confirmed, but email could not be sent."
+            : "Appointment {$appointment->appointment_code} confirmed and email sent.";
+
+        return back()->with(
+            isset($emailSent) && ! $emailSent ? 'warning' : 'success',
+            $message
+        );
+    }
 
     public function cancel(Request $request, Appointment $appointment)
     {
         abort_unless(auth()->user()->can('cancel appointments'), 403);
+        $this->ensureAppointmentStatus($appointment, ['pending', 'confirmed']);
         $request->validate(['reason' => 'nullable|string|max:255']);
 
         $appointment->cancel($request->reason ?? '');
+
+        $this->recordActivity(
+            $appointment,
+            'cancelled',
+            'Appointment cancelled',
+            $request->reason ?: 'Appointment was cancelled by administration.',
+            $request->user()
+        );
 
         return back()->with('success', "Appointment {$appointment->appointment_code} cancelled.");
     }
@@ -318,7 +385,16 @@ public function assignStore(Request $request, Appointment $appointment)
     public function markComplete(Appointment $appointment)
     {
         abort_unless(auth()->user()->can('mark complete appointments'), 403);
+        $this->ensureAppointmentStatus($appointment, ['confirmed']);
         $appointment->markCompleted();
+
+        $this->recordActivity(
+            $appointment,
+            'completed',
+            'Appointment completed',
+            'Appointment was marked completed.',
+            auth()->user()
+        );
 
         return back()->with('success', 'Appointment marked as completed.');
     }
@@ -326,7 +402,16 @@ public function assignStore(Request $request, Appointment $appointment)
     public function markNoShow(Appointment $appointment)
     {
         abort_unless(auth()->user()->can('mark no-show appointments'), 403);
+        $this->ensureAppointmentStatus($appointment, ['confirmed']);
         $appointment->markNoShow();
+
+        $this->recordActivity(
+            $appointment,
+            'no_show',
+            'Marked no-show',
+            'Visitor did not attend the appointment.',
+            auth()->user()
+        );
 
         return back()->with('success', 'Appointment marked as no-show.');
     }
@@ -334,220 +419,278 @@ public function assignStore(Request $request, Appointment $appointment)
     /** Walk-in registration by receptionist */
     public function walkin()
     {
-       abort_unless(auth()->user()->can('create appointments'), 403);
+        abort_unless(auth()->user()->can('create appointments'), 403);
         $departments = Department::active()->orderBy('name')->get();
 
         return view('admin.appointments.walkin', compact('departments'));
     }
 
-public function walkinStore(Request $request)
-{
-    abort_unless(auth()->user()->can('create appointments'), 403);
+    public function walkinStore(Request $request)
+    {
+        abort_unless(auth()->user()->can('create appointments'), 403);
 
-    $validated = $request->validate([
-        'full_name'       => 'required|string|max:100',
-        'phone'           => ['required', 'string', 'regex:/^9[678]\d{8}$/'],
-        'email'           => 'nullable|email',
-        'department_id'   => 'required|exists:departments,id',
-        'appointment_time'=> 'required|date_format:H:i',
-        'purpose'         => 'required|string|max:500',
-        'agenda'          => 'nullable|string|max:1000',
-    ]);
+        $validated = $request->validate([
+            'full_name' => 'required|string|max:100',
+            'phone' => ['required', 'string', 'regex:/^9[678]\d{8}$/'],
+            'email' => 'nullable|email',
+            'department_id' => 'required|exists:departments,id',
+            'appointment_time' => 'required|date_format:H:i',
+            'purpose' => 'required|string|max:500',
+            'agenda' => 'nullable|string|max:1000',
+        ]);
 
-    $department = Department::active()->findOrFail($validated['department_id']);
-    $appointmentDate = today()->toDateString();
+        $department = Department::active()->findOrFail($validated['department_id']);
+        $appointmentDate = today()->toDateString();
 
-    $this->ensureDateIsOpen($appointmentDate);
-    $this->ensureSlotIsAvailable($department, $appointmentDate, $validated['appointment_time']);
+        $this->ensureDateIsOpen($appointmentDate);
+        $this->ensureSlotIsAvailable($department, $appointmentDate, $validated['appointment_time']);
 
-    DB::transaction(function () use ($validated, $appointmentDate, &$appointment) {
+        DB::transaction(function () use ($validated, $appointmentDate, &$appointment) {
 
-        $visitor = Visitor::firstOrCreate(
-            ['phone' => $validated['phone']],
-            [
-                'full_name' => $validated['full_name'],
-                'email'     => $validated['email'] ?? null,
-            ]
+            $visitor = Visitor::firstOrCreate(
+                ['phone' => $validated['phone']],
+                [
+                    'full_name' => $validated['full_name'],
+                    'email' => $validated['email'] ?? null,
+                ]
+            );
+
+            $slotAlreadyBooked = Appointment::where('department_id', $validated['department_id'])
+                ->whereDate('appointment_date', $appointmentDate)
+                ->where('appointment_time', $validated['appointment_time'])
+                ->whereNotIn('status', ['cancelled', 'no_show'])
+                ->exists();
+
+            if ($slotAlreadyBooked) {
+                throw ValidationException::withMessages([
+                    'appointment_time' => 'This time slot has already been booked. Please choose another available slot.',
+                ]);
+            }
+
+            $appointment = Appointment::create([
+                'visitor_id' => $visitor->id,
+                'department_id' => $validated['department_id'],
+                'appointment_date' => $appointmentDate,
+                'appointment_time' => $validated['appointment_time'],
+                'purpose' => $validated['purpose'],
+                'agenda' => $validated['agenda'] ?? null,
+                'status' => 'confirmed',
+                'confirmed_at' => now(),
+                'notes' => 'Walk-in registration',
+            ]);
+
+            $this->recordActivity(
+                $appointment,
+                'created',
+                'Walk-in appointment registered',
+                'Appointment was registered at the reception desk.',
+                auth()->user(),
+                ['source' => 'walk-in']
+            );
+
+            $this->recordActivity(
+                $appointment,
+                'confirmed',
+                'Walk-in appointment confirmed',
+                'Walk-in appointment was confirmed immediately.',
+                auth()->user()
+            );
+        });
+
+        return redirect()
+            ->route('admin.appointments.show', $appointment)
+            ->with('success', "Walk-in registered: {$appointment->appointment_code}");
+    }
+
+    public function officerReview(Request $request, Appointment $appointment)
+    {
+        $this->ensureValidOfficerToken($request, $appointment);
+
+        $appointment->load(['visitor', 'department', 'staff']);
+
+        $approveUrl = URL::temporarySignedRoute(
+            'officer.approve',
+            now()->addDays(2),
+            ['appointment' => $appointment, 'token' => $appointment->approval_token]
+        );
+        $rejectUrl = URL::temporarySignedRoute(
+            'officer.reject',
+            now()->addDays(2),
+            ['appointment' => $appointment, 'token' => $appointment->approval_token]
         );
 
-        $slotAlreadyBooked = Appointment::where('department_id', $validated['department_id'])
-            ->whereDate('appointment_date', $appointmentDate)
-            ->where('appointment_time', $validated['appointment_time'])
-            ->whereNotIn('status', ['cancelled', 'no_show'])
-            ->exists();
+        return view('admin.appointments.officer-review', compact('appointment', 'approveUrl', 'rejectUrl'));
+    }
 
-        if ($slotAlreadyBooked) {
+    public function officerApprove(Request $request, Appointment $appointment)
+    {
+        $this->ensureValidOfficerToken($request, $appointment);
+
+        $appointment->load(['visitor', 'department']);
+
+        $appointment->update([
+            'status' => 'confirmed',
+            'confirmed_at' => now(),
+            'officer_reviewed_at' => now(),
+            'approval_token' => null,
+        ]);
+
+        $this->recordActivity(
+            $appointment,
+            'approved',
+            'Officer approved appointment',
+            'Assigned officer approved the appointment through the secure review link.',
+            null
+        );
+
+        if ($appointment->visitor?->email) {
+            $this->sendMailSafely(
+                'emails.appointment-confirmed',
+                compact('appointment'),
+                function ($message) use ($appointment) {
+                    $message->to($appointment->visitor->email)
+                        ->subject("[NIA] Appointment Confirmed - {$appointment->appointment_code}");
+                }
+            );
+        }
+
+        return view('admin.appointments.officer-approved');
+    }
+
+    public function officerReject(Request $request, Appointment $appointment)
+    {
+        $this->ensureValidOfficerToken($request, $appointment);
+
+        $appointment->load(['visitor', 'department']);
+
+        $appointment->update([
+            'status' => 'cancelled',
+            'cancelled_at' => now(),
+            'cancellation_reason' => 'Rejected by assigned officer',
+            'officer_reviewed_at' => now(),
+            'approval_token' => null,
+        ]);
+
+        $this->recordActivity(
+            $appointment,
+            'rejected',
+            'Officer rejected appointment',
+            'Assigned officer rejected the appointment through the secure review link.',
+            null
+        );
+
+        if ($appointment->visitor?->email) {
+            $this->sendMailSafely(
+                'emails.appointment-rejected',
+                compact('appointment'),
+                function ($message) use ($appointment) {
+                    $message->to($appointment->visitor->email)
+                        ->subject("[NIA] Appointment Rejected - {$appointment->appointment_code}");
+                }
+            );
+        }
+
+        return view('admin.appointments.officer-rejected');
+    }
+
+    private function ensureValidOfficerToken(Request $request, Appointment $appointment): void
+    {
+        if (! $appointment->approval_token || ! hash_equals($appointment->approval_token, (string) $request->token)) {
+            abort(403);
+        }
+
+        if ($appointment->officer_reviewed_at || $appointment->status !== 'pending') {
+            throw ValidationException::withMessages([
+                'appointment' => 'This appointment has already been reviewed.',
+            ]);
+        }
+    }
+
+    private function sendMailSafely(string $view, array $data, callable $callback): bool
+    {
+        try {
+            Mail::send($view, $data, $callback);
+
+            return true;
+        } catch (Throwable $exception) {
+            Log::error('Appointment email could not be sent.', [
+                'view' => $view,
+                'message' => $exception->getMessage(),
+            ]);
+
+            return false;
+        }
+    }
+
+    private function ensureAppointmentStatus(Appointment $appointment, array $allowedStatuses): void
+    {
+        if (! in_array($appointment->status, $allowedStatuses, true)) {
+            throw ValidationException::withMessages([
+                'appointment' => 'This action is not allowed for the current appointment status.',
+            ]);
+        }
+    }
+
+    private function recordActivity(
+        Appointment $appointment,
+        string $action,
+        string $title,
+        ?string $description = null,
+        ?User $actor = null,
+        array $metadata = []
+    ): void {
+        $appointment->activities()->create([
+            'actor_id' => $actor?->id,
+            'action' => $action,
+            'title' => $title,
+            'description' => $description,
+            'metadata' => $metadata ?: null,
+        ]);
+    }
+
+    private function ensureDateIsOpen(string $date): void
+    {
+        if ($message = $this->closedDateMessage($date)) {
+            throw ValidationException::withMessages([
+                'appointment_date' => $message,
+            ]);
+        }
+    }
+
+    private function ensureSlotIsAvailable(Department $department, string $date, string $time): void
+    {
+        $slot = collect($department->getAvailableSlots($date))
+            ->firstWhere('time', $time);
+
+        if (! $slot) {
+            throw ValidationException::withMessages([
+                'appointment_time' => 'Please choose a valid time slot for the selected department.',
+            ]);
+        }
+
+        if (! $slot['available']) {
             throw ValidationException::withMessages([
                 'appointment_time' => 'This time slot has already been booked. Please choose another available slot.',
             ]);
         }
-
-        $appointment = Appointment::create([
-            'visitor_id'       => $visitor->id,
-            'department_id'    => $validated['department_id'],
-            'appointment_date' => $appointmentDate,
-            'appointment_time' => $validated['appointment_time'],
-            'purpose'          => $validated['purpose'],
-            'agenda'           => $validated['agenda'] ?? null,
-            'status'           => 'confirmed',
-            'confirmed_at'     => now(),
-            'notes'            => 'Walk-in registration',
-        ]);
-    });
-
-    
-
-    return redirect()
-        ->route('admin.appointments.show', $appointment)
-        ->with('success', "Walk-in registered: {$appointment->appointment_code}");
-}
-
-public function officerReview(Request $request, Appointment $appointment)
-{
-    $this->ensureValidOfficerToken($request, $appointment);
-
-    $appointment->load(['visitor', 'department', 'staff']);
-
-    $approveUrl = URL::temporarySignedRoute(
-        'officer.approve',
-        now()->addDays(2),
-        ['appointment' => $appointment, 'token' => $appointment->approval_token]
-    );
-    $rejectUrl = URL::temporarySignedRoute(
-        'officer.reject',
-        now()->addDays(2),
-        ['appointment' => $appointment, 'token' => $appointment->approval_token]
-    );
-
-    return view('admin.appointments.officer-review', compact('appointment', 'approveUrl', 'rejectUrl'));
-}
-
-public function officerApprove(Request $request, Appointment $appointment)
-{
-    $this->ensureValidOfficerToken($request, $appointment);
-
-    $appointment->load(['visitor', 'department']);
-
-    $appointment->update([
-        'status' => 'confirmed',
-        'confirmed_at' => now(),
-        'officer_reviewed_at' => now(),
-        'approval_token' => null,
-    ]);
-
-    if ($appointment->visitor?->email) {
-        $this->sendMailSafely(
-            'emails.appointment-confirmed',
-            compact('appointment'),
-            function ($message) use ($appointment) {
-                $message->to($appointment->visitor->email)
-                    ->subject("[NIA] Appointment Confirmed - {$appointment->appointment_code}");
-            }
-        );
     }
 
-    return view('admin.appointments.officer-approved');
-}
+    private function closedDateMessage(string $date): ?string
+    {
+        $dayOfWeek = Carbon::parse($date)->dayOfWeek;
 
-public function officerReject(Request $request, Appointment $appointment)
-{
-    $this->ensureValidOfficerToken($request, $appointment);
+        if ($dayOfWeek === Carbon::SATURDAY) {
+            return 'NIA is closed on Saturdays.';
+        }
 
-    $appointment->load(['visitor', 'department']);
+        $holiday = Holiday::active()
+            ->whereDate('holiday_date', $date)
+            ->first();
 
-    $appointment->update([
-        'status' => 'cancelled',
-        'cancelled_at' => now(),
-        'cancellation_reason' => 'Rejected by assigned officer',
-        'officer_reviewed_at' => now(),
-        'approval_token' => null,
-    ]);
+        if ($holiday) {
+            return "NIA is closed on {$holiday->name_en}.";
+        }
 
-    if ($appointment->visitor?->email) {
-        $this->sendMailSafely(
-            'emails.appointment-rejected',
-            compact('appointment'),
-            function ($message) use ($appointment) {
-                $message->to($appointment->visitor->email)
-                    ->subject("[NIA] Appointment Rejected - {$appointment->appointment_code}");
-            }
-        );
+        return null;
     }
-
-   return view('admin.appointments.officer-rejected');
-}
-
-private function ensureValidOfficerToken(Request $request, Appointment $appointment): void
-{
-    if (! $appointment->approval_token || ! hash_equals($appointment->approval_token, (string) $request->token)) {
-        abort(403);
-    }
-
-    if ($appointment->officer_reviewed_at || $appointment->status !== 'pending') {
-        throw ValidationException::withMessages([
-            'appointment' => 'This appointment has already been reviewed.',
-        ]);
-    }
-}
-
-private function sendMailSafely(string $view, array $data, callable $callback): bool
-{
-    try {
-        Mail::send($view, $data, $callback);
-        return true;
-    } catch (Throwable $exception) {
-        Log::error('Appointment email could not be sent.', [
-            'view' => $view,
-            'message' => $exception->getMessage(),
-        ]);
-
-        return false;
-    }
-}
-
-private function ensureDateIsOpen(string $date): void
-{
-    if ($message = $this->closedDateMessage($date)) {
-        throw ValidationException::withMessages([
-            'appointment_date' => $message,
-        ]);
-    }
-}
-
-private function ensureSlotIsAvailable(Department $department, string $date, string $time): void
-{
-    $slot = collect($department->getAvailableSlots($date))
-        ->firstWhere('time', $time);
-
-    if (! $slot) {
-        throw ValidationException::withMessages([
-            'appointment_time' => 'Please choose a valid time slot for the selected department.',
-        ]);
-    }
-
-    if (! $slot['available']) {
-        throw ValidationException::withMessages([
-            'appointment_time' => 'This time slot has already been booked. Please choose another available slot.',
-        ]);
-    }
-}
-
-private function closedDateMessage(string $date): ?string
-{
-    $dayOfWeek = Carbon::parse($date)->dayOfWeek;
-
-    if ($dayOfWeek === Carbon::SATURDAY) {
-        return 'NIA is closed on Saturdays.';
-    }
-
-    $holiday = Holiday::active()
-        ->whereDate('holiday_date', $date)
-        ->first();
-
-    if ($holiday) {
-        return "NIA is closed on {$holiday->name_en}.";
-    }
-
-    return null;
-}
 }

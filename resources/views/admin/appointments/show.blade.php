@@ -147,6 +147,38 @@
                     @endif
                 </div>
             </section>
+
+            <section class="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+                <div class="px-6 py-4 border-b border-gray-100">
+                    <h3 class="font-semibold text-gray-900">Activity Timeline</h3>
+                    <p class="text-sm text-gray-500">Official record of actions taken on this appointment.</p>
+                </div>
+
+                <div class="divide-y divide-gray-100">
+                    @forelse($appointment->activities as $activity)
+                        <div class="px-6 py-4">
+                            <div class="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
+                                <div>
+                                    <p class="font-medium text-gray-900">{{ $activity->title }}</p>
+                                    @if($activity->description)
+                                        <p class="text-sm text-gray-600">{{ $activity->description }}</p>
+                                    @endif
+                                    <p class="mt-1 text-xs text-gray-500">
+                                        By {{ $activity->actor?->name ?? 'System / Officer link' }}
+                                    </p>
+                                </div>
+                                <p class="text-xs text-gray-500">
+                                    {{ $activity->created_at->format('d M Y, h:i A') }}
+                                </p>
+                            </div>
+                        </div>
+                    @empty
+                        <div class="px-6 py-8 text-sm text-gray-500">
+                            No activity recorded yet.
+                        </div>
+                    @endforelse
+                </div>
+            </section>
         </div>
     </div>
 </x-app-layout>
