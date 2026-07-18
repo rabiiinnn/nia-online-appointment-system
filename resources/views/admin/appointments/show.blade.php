@@ -95,6 +95,15 @@
             <section class="bg-white rounded-xl border border-gray-100 shadow-sm p-6">
                 <h3 class="font-semibold text-gray-900 mb-4">Actions</h3>
                 <div class="flex flex-wrap gap-3">
+                    @if(in_array($appointment->status, ['pending', 'confirmed']) && $appointment->user_id)
+                        @if(auth()->user()->can('edit appointments') || (auth()->user()->isStaff() && $appointment->user_id === auth()->id()))
+                            <a href="{{ route('admin.appointments.forward', $appointment) }}"
+                               class="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700">
+                                Forward
+                            </a>
+                        @endif
+                    @endif
+
                     @if($appointment->status === 'pending')
                         @can('edit appointments')
                             <a href="{{ route('admin.appointments.assign', $appointment) }}"

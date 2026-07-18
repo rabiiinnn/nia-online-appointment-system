@@ -4,10 +4,10 @@
         <div class="flex flex-col md:flex-row md:items-center md:justify-between">
             <div>
                 <h2 class="text-3xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
-                    NIA Smart Dashboard
+                    {{ $staffOnly ? 'My Appointment Desk' : 'NIA Smart Dashboard' }}
                 </h2>
                 <p class="text-sm text-gray-500 mt-1">
-                    Nepal Insurance Authority Appointment Management System
+                    {{ $staffOnly ? 'Assigned appointment reviews, schedules, and decisions' : 'Nepal Insurance Authority Appointment Management System' }}
                 </p>
             </div>
 
@@ -105,23 +105,23 @@
             <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
 
                 <div class="bg-white/80 backdrop-blur-md shadow-xl rounded-2xl p-6">
-                    <p class="text-sm text-gray-500">This Month</p>
+                    <p class="text-sm text-gray-500">{{ $staffOnly ? 'Assigned to Me' : 'This Month' }}</p>
                     <h3 class="text-4xl font-bold mt-2 text-indigo-600">
-                        {{ $stats['month_total'] }}
+                        {{ $staffOnly ? $stats['assigned_total'] : $stats['month_total'] }}
                     </h3>
                 </div>
 
                 <div class="bg-white/80 backdrop-blur-md shadow-xl rounded-2xl p-6">
-                    <p class="text-sm text-gray-500">Total Visitors</p>
+                    <p class="text-sm text-gray-500">{{ $staffOnly ? 'My Visitors' : 'Total Visitors' }}</p>
                     <h3 class="text-4xl font-bold mt-2 text-emerald-600">
                         {{ $stats['total_visitors'] }}
                     </h3>
                 </div>
 
                 <div class="bg-white/80 backdrop-blur-md shadow-xl rounded-2xl p-6">
-                    <p class="text-sm text-gray-500">Departments</p>
+                    <p class="text-sm text-gray-500">{{ $staffOnly ? 'Pending Review' : 'Departments' }}</p>
                     <h3 class="text-4xl font-bold mt-2 text-pink-600">
-                        {{ $stats['total_departments'] }}
+                        {{ $staffOnly ? $stats['pending_total'] : $stats['total_departments'] }}
                     </h3>
                 </div>
 
@@ -177,7 +177,7 @@
 
                 <div class="bg-gradient-to-r from-blue-600 to-indigo-600 p-5">
                     <h3 class="font-bold text-xl text-white">
-                        Recent Appointments
+                        {{ $staffOnly ? 'My Assigned Appointments' : 'Recent Appointments' }}
                     </h3>
                 </div>
 
@@ -190,7 +190,9 @@
                                 <th class="p-4 text-left">Code</th>
                                 <th class="p-4 text-left">Visitor</th>
                                 <th class="p-4 text-left">Department</th>
+                                <th class="p-4 text-left">Assigned Officer</th>
                                 <th class="p-4 text-left">Status</th>
+                                <th class="p-4 text-left">Action</th>
                             </tr>
                         </thead>
 
@@ -210,6 +212,10 @@
 
                                 <td class="p-4">
                                     {{ $appointment->department->name ?? '-' }}
+                                </td>
+
+                                <td class="p-4">
+                                    {{ $appointment->staff?->name ?? 'Not assigned' }}
                                 </td>
 
                                 <td class="p-4">
@@ -234,12 +240,18 @@
 
                                 </td>
 
+                                <td class="p-4">
+                                    <a href="{{ route('admin.appointments.show', $appointment) }}" class="text-sm text-blue-600 hover:underline">
+                                        View
+                                    </a>
+                                </td>
+
                             </tr>
 
                         @empty
 
                             <tr>
-                                <td colspan="4" class="p-6 text-center text-gray-500">
+                                <td colspan="6" class="p-6 text-center text-gray-500">
                                     No appointments found.
                                 </td>
                             </tr>

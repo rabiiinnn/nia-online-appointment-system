@@ -88,39 +88,38 @@
                             <td class="px-4 py-3">
                                 <div class="flex items-center gap-2">
                                     <a href="{{ route('admin.appointments.show', $apt) }}" class="text-blue-600 hover:underline text-xs">View</a>
+
+                                    @if(in_array($apt->status, ['pending', 'confirmed']) && $apt->user_id && (auth()->user()->can('edit appointments') || (auth()->user()->isStaff() && $apt->user_id === auth()->id())))
+                                        <a href="{{ route('admin.appointments.forward', $apt) }}" class="text-indigo-600 hover:underline text-xs">Forward</a>
+                                    @endif
+
                                     @if($apt->status === 'pending')
-                                    @can('edit appointments')
-                                    <a href="{{ route('admin.appointments.assign', $apt) }}" class="text-purple-600 hover:underline text-xs">Assign</a>
-                                    @endcan
-                        @can('confirm appointments')
-                            <form action="{{ route('admin.appointments.confirm', $apt) }}"
-                                 method="POST"
-                                 class="inline">
-                         @csrf
-                             <button class="text-green-600 hover:underline text-xs">
-                               Confirm
-            </button>
-                            </form>
-                            @endcan
+                                        @can('edit appointments')
+                                            <a href="{{ route('admin.appointments.assign', $apt) }}" class="text-purple-600 hover:underline text-xs">Assign</a>
+                                        @endcan
 
-                            @can('cancel appointments')
-                            <form action="{{ route('admin.appointments.cancel', $apt) }}"
-                                method="POST"
-                                class="inline"
-                                onsubmit="return confirm('Reject this appointment?')">
-                                @csrf
+                                        @can('confirm appointments')
+                                            <form action="{{ route('admin.appointments.confirm', $apt) }}" method="POST" class="inline">
+                                                @csrf
+                                                <button class="text-green-600 hover:underline text-xs">
+                                                    Confirm
+                                                </button>
+                                            </form>
+                                        @endcan
 
-                                <input type="hidden"
-                                    name="reason"
-                                    value="Rejected by administrator">
-
-                                <button class="text-red-600 hover:underline text-xs">
-                                    Reject
-                                </button>
-                            </form>
-                            @endcan
-
-                        @endif
+                                        @can('cancel appointments')
+                                            <form action="{{ route('admin.appointments.cancel', $apt) }}"
+                                                method="POST"
+                                                class="inline"
+                                                onsubmit="return confirm('Reject this appointment?')">
+                                                @csrf
+                                                <input type="hidden" name="reason" value="Rejected by administrator">
+                                                <button class="text-red-600 hover:underline text-xs">
+                                                    Reject
+                                                </button>
+                                            </form>
+                                        @endcan
+                                    @endif
                                 </div>
                             </td>
                         </tr>

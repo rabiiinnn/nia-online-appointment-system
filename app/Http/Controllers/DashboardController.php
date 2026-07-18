@@ -16,6 +16,7 @@ class DashboardController extends Controller
             ->when($staffOnly, fn ($query) => $query->where('user_id', $user->id));
 
         $stats = [
+            'assigned_total' => (clone $appointmentScope)->count(),
             'today_total' => (clone $appointmentScope)->today()->count(),
             'today_pending' => (clone $appointmentScope)->today()->where('status', 'pending')->count(),
             'today_confirmed' => (clone $appointmentScope)->today()->where('status', 'confirmed')->count(),
@@ -38,7 +39,7 @@ class DashboardController extends Controller
 
         $recentAppointments = Appointment::query()
             ->when($staffOnly, fn ($query) => $query->where('user_id', $user->id))
-            ->with(['visitor', 'department'])
+            ->with(['visitor', 'department', 'staff'])
             ->latest()
             ->limit(5)
             ->get();
@@ -54,6 +55,7 @@ class DashboardController extends Controller
             'todayAppointments',
             'recentAppointments',
             'departmentStats',
+            'staffOnly',
         ));
     }
 }

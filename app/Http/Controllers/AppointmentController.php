@@ -316,6 +316,102 @@ class AppointmentController extends Controller
             ->with($emailSent ? 'success' : 'warning', $message);
     }
 
+    public function forward(Appointment $appointment)
+    {
+        $this->authorizeAppointmentForward($appointment);
+        $this->ensureAppointmentStatus($appointment, ['pending', 'confirmed']);
+
+        $appointment->load(['visitor', 'department', 'staff']);
+        $users = $this->forwardableUsers($appointment)->get();
+
+        return view('admin.appointments.forward', compact('appointment', 'users'));
+    }
+
+    public function forwardStore(Request $request, Appointment $appointment)
+    {
+        $this->authorizeAppointmentForward($appointment);
+        $this->ensureAppointmentStatus($appointment, ['pending', 'confirmed']);
+
+        $request->validate([
+            'user_id' => [
+                'required',
+                'exists:users,id',
+                function ($attribute, $value, $fail) use ($appointment) {
+                    $validOfficer = $this->forwardableUsers($appointment)
+                        ->where('id', $value)
+                        ->exists();
+
+                    if (! $validOfficer) {
+                        $fail('Please choose an active officer, secretary, or staff user from this department.');
+                    }
+                },
+            ],
+            'remarks' => 'required|string|max:1000',
+        ]);
+
+        $appointment->load(['staff', 'department']);
+        $previousOfficer = $appointment->staff;
+        $newOfficer = User::findOrFail($request->user_id);
+
+        $appointment->update([
+            'user_id' => $newOfficer->id,
+            'approval_token' => Str::random(64),
+        ]);
+
+        $this->recordActivity(
+            $appointment,
+            'forwarded',
+            'Appointment forwarded',
+            $request->remarks,
+            $request->user(),
+            [
+                'from_user_id' => $previousOfficer?->id,
+                'from_user_name' => $previousOfficer?->name,
+                'to_user_id' => $newOfficer->id,
+                'to_user_name' => $newOfficer->name,
+                'to_user_email' => $newOfficer->email,
+            ]
+        );
+
+        $reviewUrl = URL::temporarySignedRoute(
+            'officer.review',
+            now()->addDays(2),
+            [
+                'appointment' => $appointment,
+                'token' => $appointment->approval_token,
+            ]
+        );
+
+        $emailSent = $this->sendMailSafely(
+            'emails.appointment-assigned',
+            ['appointment' => $appointment, 'officer' => $newOfficer, 'reviewUrl' => $reviewUrl],
+            function ($message) use ($newOfficer, $appointment) {
+                $message->to($newOfficer->email)
+                    ->subject("[NIA] Appointment Forwarded for Review - {$appointment->appointment_code}");
+            }
+        );
+
+        if (! $emailSent) {
+            $this->recordActivity(
+                $appointment,
+                'email_failed',
+                'Forward email failed',
+                'The appointment was forwarded, but the review email could not be sent.',
+                $request->user(),
+                ['to_user_id' => $newOfficer->id, 'to_user_email' => $newOfficer->email]
+            );
+        }
+
+        return redirect()
+            ->route('admin.appointments.show', $appointment)
+            ->with(
+                $emailSent ? 'success' : 'warning',
+                $emailSent
+                    ? "Appointment forwarded to {$newOfficer->name} and email sent."
+                    : "Appointment forwarded to {$newOfficer->name}, but email could not be sent."
+            );
+    }
+
     public function confirm(Appointment $appointment)
     {
         abort_unless(auth()->user()->can('confirm appointments'), 403);
@@ -629,6 +725,25 @@ class AppointmentController extends Controller
                 'appointment' => 'This action is not allowed for the current appointment status.',
             ]);
         }
+    }
+
+    private function authorizeAppointmentForward(Appointment $appointment): void
+    {
+        $user = auth()->user();
+        abort_unless($user->can('edit appointments') || $user->isStaff(), 403);
+
+        if ($user->isStaff() && ! $user->isAdmin() && ! $user->isReceptionist()) {
+            abort_unless($appointment->user_id === $user->id, 403);
+        }
+    }
+
+    private function forwardableUsers(Appointment $appointment)
+    {
+        return User::role('staff')
+            ->where('is_active', true)
+            ->where('department_id', $appointment->department_id)
+            ->where('id', '!=', $appointment->user_id)
+            ->orderBy('name');
     }
 
     private function recordActivity(

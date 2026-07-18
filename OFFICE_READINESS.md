@@ -8,12 +8,30 @@ This system is prepared as a professional internship demo and office-ready found
 - Appointment tracking using appointment code and visitor phone number.
 - Admin dashboard with operational counts and unassigned appointment visibility.
 - Department management with working hours, slot duration, and daily capacity.
-- Official user creation for administrators, receptionists, and officers.
+- Official user creation for administrators, receptionists, officers, staff, and secretariat users.
+- Official user edit, deactivate, and safe delete workflow.
 - Officer assignment for pending appointments.
+- Forward appointment workflow for secretariat/officer handoff.
+- Internal forwarding remarks recorded in the appointment timeline.
 - Email-based officer review link for approve/reject workflow.
 - Appointment status handling: pending, confirmed, completed, cancelled, and no-show.
 - Activity timeline for each appointment to support accountability.
 - Basic production hardening, including role-based access, throttling, and security headers.
+
+## Practical Office Workflow Case Study
+
+Large offices usually do not send every visitor directly to a department head. A practical NIA workflow can be:
+
+1. A visitor requests an appointment with a department or senior office, such as Executive Director.
+2. The reception/admin desk reviews the visitor details, purpose, agenda, and requested time.
+3. The appointment is assigned to the related secretariat user, for example `Executive Director Secretariat`.
+4. The secretariat checks the head/officer schedule and decides whether the time is acceptable.
+5. If acceptable, the secretariat/officer approves the appointment using the secure review link or admin panel.
+6. If another officer or secretary needs to review it, the appointment is forwarded with remarks.
+7. If the time is not acceptable, the appointment is rejected/cancelled with a reason, or manually rebooked for another available slot.
+8. All actions are visible in the appointment activity timeline for audit and accountability.
+
+For demo purposes, create a department such as `Executive Director`, then create a staff user named `Executive Director Secretariat` with designation `Secretariat`. Assign Executive Director appointment requests to that user first.
 
 ## Required Before Full Official Use
 

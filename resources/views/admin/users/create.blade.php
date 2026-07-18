@@ -61,7 +61,7 @@
                         class="w-full border rounded p-2"
                         required>
                     <option value="">Select Role</option>
-                    <option value="staff" @selected(old('role') === 'staff')>Officer / Staff</option>
+                    <option value="staff" @selected(old('role') === 'staff')>Officer / Secretary / Staff</option>
                     <option value="receptionist" @selected(old('role') === 'receptionist')>Receptionist</option>
                     <option value="admin" @selected(old('role') === 'admin')>Administrator</option>
                 </select>
@@ -72,8 +72,7 @@
                 <label>Department</label>
 
                 <select name="department_id"
-                        class="w-full border rounded p-2"
-                        required>
+                        class="w-full border rounded p-2">
 
                     <option value="">
                         Select Department
