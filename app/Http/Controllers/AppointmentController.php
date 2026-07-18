@@ -349,13 +349,13 @@ class AppointmentController extends Controller
             'remarks' => 'required|string|max:1000',
         ]);
 
-        $appointment->load(['staff', 'department']);
+        $appointment->load(['visitor', 'staff', 'department']);
         $previousOfficer = $appointment->staff;
         $newOfficer = User::findOrFail($request->user_id);
 
         $appointment->update([
             'user_id' => $newOfficer->id,
-            'approval_token' => Str::random(64),
+            'approval_token' => $appointment->status === 'pending' ? Str::random(64) : null,
         ]);
 
         $this->recordActivity(
@@ -373,18 +373,25 @@ class AppointmentController extends Controller
             ]
         );
 
-        $reviewUrl = URL::temporarySignedRoute(
-            'officer.review',
-            now()->addDays(2),
-            [
-                'appointment' => $appointment,
-                'token' => $appointment->approval_token,
-            ]
-        );
+        $reviewUrl = $appointment->status === 'pending'
+            ? URL::temporarySignedRoute(
+                'officer.review',
+                now()->addDays(2),
+                [
+                    'appointment' => $appointment,
+                    'token' => $appointment->approval_token,
+                ]
+            )
+            : null;
 
         $emailSent = $this->sendMailSafely(
-            'emails.appointment-assigned',
-            ['appointment' => $appointment, 'officer' => $newOfficer, 'reviewUrl' => $reviewUrl],
+            'emails.appointment-forwarded',
+            [
+                'appointment' => $appointment,
+                'officer' => $newOfficer,
+                'reviewUrl' => $reviewUrl,
+                'remarks' => $request->remarks,
+            ],
             function ($message) use ($newOfficer, $appointment) {
                 $message->to($newOfficer->email)
                     ->subject("[NIA] Appointment Forwarded for Review - {$appointment->appointment_code}");
