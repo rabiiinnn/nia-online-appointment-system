@@ -13,14 +13,39 @@
                 <div class="mb-6 text-sm text-gray-700 space-y-2">
                     <p><strong>Visitor:</strong> {{ $appointment->visitor->full_name }}</p>
                     <p><strong>Department:</strong> {{ $appointment->department->name }}</p>
-                    <p><strong>Current Officer:</strong> {{ $appointment->staff?->name ?? 'Not assigned' }}</p>
+                    <p><strong>Current Employee:</strong> {{ $appointment->staff?->name ?? 'Not assigned' }}</p>
                 </div>
+
+                <form method="GET" action="{{ route('admin.appointments.forward', $appointment) }}" class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">
+                        Forward To Department / Section
+                    </label>
+
+                    <select
+                        name="department_id"
+                        class="w-full border rounded-lg px-3 py-2 mb-4"
+                        required
+                        onchange="this.form.submit()"
+                    >
+                        <option value="">Select department</option>
+                        @foreach($departments as $department)
+                            <option value="{{ $department->id }}" @selected((string) $selectedDepartmentId === (string) $department->id)>
+                                {{ $department->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <p class="text-xs text-gray-500 mb-4">
+                        Selecting a department refreshes the employee list below.
+                    </p>
+                </form>
 
                 <form method="POST" action="{{ route('admin.appointments.forward.store', $appointment) }}">
                     @csrf
+                    <input type="hidden" name="department_id" value="{{ $selectedDepartmentId }}">
+                    @error('department_id') <p class="text-sm text-red-600 mb-4">{{ $message }}</p> @enderror
 
                     <label class="block text-sm font-medium text-gray-700 mb-2">
-                        Forward To
+                        Forward To Employee
                     </label>
 
                     <select
@@ -30,7 +55,7 @@
                         @disabled($users->isEmpty())
                     >
                         <option value="">
-                            {{ $users->isEmpty() ? 'No other active staff found for this department' : 'Select officer, secretary, or staff' }}
+                            {{ $users->isEmpty() ? 'No active employees found for selected department' : 'Select officer, secretary, or employee' }}
                         </option>
 
                         @foreach($users as $user)
@@ -59,7 +84,7 @@
 
                     @if($users->isEmpty())
                         <div class="mb-4 rounded-lg border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
-                            Create another active staff/secretary user in {{ $appointment->department->name }} before forwarding this appointment.
+                            Create an active employee in the selected department before forwarding this appointment.
                         </div>
                     @endif
 

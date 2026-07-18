@@ -66,7 +66,7 @@
                         <p class="font-medium text-gray-900">{{ $appointment->department->name }}</p>
                     </div>
                     <div>
-                        <p class="text-gray-500">Assigned Officer</p>
+                        <p class="text-gray-500">Assigned Employee</p>
                         <p class="font-medium text-gray-900">{{ $appointment->staff?->name ?? 'Not assigned' }}</p>
                     </div>
                     <div>
@@ -95,7 +95,7 @@
             <section class="bg-white rounded-xl border border-gray-100 shadow-sm p-6">
                 <h3 class="font-semibold text-gray-900 mb-4">Actions</h3>
                 <div class="flex flex-wrap gap-3">
-                    @if(in_array($appointment->status, ['pending', 'confirmed']) && $appointment->user_id)
+                    @if(in_array($appointment->status, ['pending', 'confirmed', 'rescheduled']) && $appointment->user_id)
                         @if(auth()->user()->can('edit appointments') || (auth()->user()->isStaff() && $appointment->user_id === auth()->id()))
                             <a href="{{ route('admin.appointments.forward', $appointment) }}"
                                class="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700">
@@ -104,11 +104,20 @@
                         @endif
                     @endif
 
-                    @if($appointment->status === 'pending')
+                    @if(in_array($appointment->status, ['pending', 'confirmed', 'rescheduled']))
+                        @if(auth()->user()->can('edit appointments') || (auth()->user()->isStaff() && $appointment->user_id === auth()->id()))
+                            <a href="{{ route('admin.appointments.reschedule', $appointment) }}"
+                               class="px-4 py-2 rounded-lg bg-amber-600 text-white text-sm font-medium hover:bg-amber-700">
+                                Reschedule
+                            </a>
+                        @endif
+                    @endif
+
+                    @if(in_array($appointment->status, ['pending', 'rescheduled']))
                         @can('edit appointments')
                             <a href="{{ route('admin.appointments.assign', $appointment) }}"
                                class="px-4 py-2 rounded-lg bg-purple-600 text-white text-sm font-medium hover:bg-purple-700">
-                                Assign Officer
+                                Assign Employee
                             </a>
                         @endcan
 
@@ -122,7 +131,7 @@
                         @endcan
                     @endif
 
-                    @if(in_array($appointment->status, ['pending', 'confirmed']))
+                    @if(in_array($appointment->status, ['pending', 'confirmed', 'rescheduled']))
                         @can('cancel appointments')
                             <form method="POST" action="{{ route('admin.appointments.cancel', $appointment) }}" class="flex gap-2">
                                 @csrf

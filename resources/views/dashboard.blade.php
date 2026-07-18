@@ -190,7 +190,7 @@
                                 <th class="p-4 text-left">Code</th>
                                 <th class="p-4 text-left">Visitor</th>
                                 <th class="p-4 text-left">Department</th>
-                                <th class="p-4 text-left">Assigned Officer</th>
+                                <th class="p-4 text-left">Assigned Employee</th>
                                 <th class="p-4 text-left">Status</th>
                                 <th class="p-4 text-left">Action</th>
                             </tr>

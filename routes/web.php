@@ -53,6 +53,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::post('/{appointment}/assign', [AppointmentController::class, 'assignStore'])->name('assign.store');
             Route::get('/{appointment}/forward', [AppointmentController::class, 'forward'])->name('forward');
             Route::post('/{appointment}/forward', [AppointmentController::class, 'forwardStore'])->name('forward.store');
+            Route::get('/{appointment}/reschedule', [AppointmentController::class, 'reschedule'])->name('reschedule');
+            Route::post('/{appointment}/reschedule', [AppointmentController::class, 'rescheduleStore'])->name('reschedule.store');
             Route::post('/{appointment}/confirm', [AppointmentController::class, 'confirm'])->name('confirm');
             Route::post('/{appointment}/cancel', [AppointmentController::class, 'cancel'])->name('cancel');
             Route::post('/{appointment}/complete', [AppointmentController::class, 'markComplete'])->name('complete');

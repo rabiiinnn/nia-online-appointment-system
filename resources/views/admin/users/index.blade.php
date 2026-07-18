@@ -5,12 +5,12 @@
         <div class="flex justify-between items-center mb-4">
 
             <h1 class="text-2xl font-bold">
-                Official Users
+                Official Employees
             </h1>
 
             <a href="{{ route('admin.users.create') }}"
                class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
-                Add User
+                Add Employee
             </a>
 
         </div>

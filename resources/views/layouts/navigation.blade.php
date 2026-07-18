@@ -27,7 +27,7 @@
                     @endcan
                     @can('view users')
                         <x-nav-link :href="route('admin.users.index')" :active="request()->routeIs('admin.users.*')">
-                            {{ __('Users') }}
+                            {{ __('Employees') }}
                         </x-nav-link>
                     @endcan
                     @can('view reports')
@@ -102,7 +102,7 @@
             @endcan
             @can('view users')
                 <x-responsive-nav-link :href="route('admin.users.index')" :active="request()->routeIs('admin.users.*')">
-                    {{ __('Users') }}
+                    {{ __('Employees') }}
                 </x-responsive-nav-link>
             @endcan
             @can('view reports')

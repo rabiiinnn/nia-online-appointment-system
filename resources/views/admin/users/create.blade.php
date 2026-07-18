@@ -1,7 +1,7 @@
 <x-app-layout>
 
     <x-slot name="header">
-        <h2 class="font-semibold text-xl text-gray-800">Add Official User</h2>
+        <h2 class="font-semibold text-xl text-gray-800">Add Official Employee</h2>
     </x-slot>
 
     <div class="max-w-2xl mx-auto p-6">
@@ -106,7 +106,7 @@
             <button type="submit"
                     class="bg-blue-600 text-white px-4 py-2 rounded">
 
-                Save User
+                Save Employee
 
             </button>
 

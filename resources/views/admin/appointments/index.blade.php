@@ -54,7 +54,7 @@
                             <th class="text-left px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Code</th>
                             <th class="text-left px-4 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Visitor</th>
                             <th class="text-left px-4 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Department</th>
-                            <th class="text-left px-4 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Assigned Officer</th>
+                            <th class="text-left px-4 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Assigned Employee</th>
                             <th class="text-left px-4 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Date & Time</th>
                             <th class="text-left px-4 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Status</th>
                             <th class="text-left px-4 py-3 text-xs font-medium text-gray-500 uppercase tracking-wide">Actions</th>
@@ -89,11 +89,15 @@
                                 <div class="flex items-center gap-2">
                                     <a href="{{ route('admin.appointments.show', $apt) }}" class="text-blue-600 hover:underline text-xs">View</a>
 
-                                    @if(in_array($apt->status, ['pending', 'confirmed']) && $apt->user_id && (auth()->user()->can('edit appointments') || (auth()->user()->isStaff() && $apt->user_id === auth()->id())))
+                                    @if(in_array($apt->status, ['pending', 'confirmed', 'rescheduled']) && $apt->user_id && (auth()->user()->can('edit appointments') || (auth()->user()->isStaff() && $apt->user_id === auth()->id())))
                                         <a href="{{ route('admin.appointments.forward', $apt) }}" class="text-indigo-600 hover:underline text-xs">Forward</a>
                                     @endif
 
-                                    @if($apt->status === 'pending')
+                                    @if(in_array($apt->status, ['pending', 'confirmed', 'rescheduled']) && (auth()->user()->can('edit appointments') || (auth()->user()->isStaff() && $apt->user_id === auth()->id())))
+                                        <a href="{{ route('admin.appointments.reschedule', $apt) }}" class="text-amber-600 hover:underline text-xs">Reschedule</a>
+                                    @endif
+
+                                    @if(in_array($apt->status, ['pending', 'rescheduled']))
                                         @can('edit appointments')
                                             <a href="{{ route('admin.appointments.assign', $apt) }}" class="text-purple-600 hover:underline text-xs">Assign</a>
                                         @endcan

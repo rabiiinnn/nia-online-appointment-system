@@ -1,7 +1,7 @@
 <x-app-layout>
     <x-slot name="header">
         <h2 class="font-semibold text-xl text-gray-800">
-            Assign Officer
+            Assign Employee
         </h2>
     </x-slot>
 
@@ -29,7 +29,7 @@
                     @csrf
 
                     <label class="block text-sm font-medium text-gray-700 mb-2">
-                        Assign Officer
+                        Assign Employee
                     </label>
 
                     <select
@@ -39,7 +39,7 @@
                         @disabled($users->isEmpty())
                     >
                         <option value="">
-                            {{ $users->isEmpty() ? 'No active officers found for this department' : 'Select Officer' }}
+                            {{ $users->isEmpty() ? 'No active employees found for this department' : 'Select employee' }}
                         </option>
 
                         @foreach($users as $user)
@@ -54,7 +54,7 @@
 
                     @if($users->isEmpty())
                         <div class="mb-4 rounded-lg border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-800">
-                            Create an active officer/staff user in the {{ $appointment->department->name }} department before assigning this appointment.
+                            Create an active employee in the {{ $appointment->department->name }} department before assigning this appointment.
                         </div>
                     @endif
 

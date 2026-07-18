@@ -218,7 +218,7 @@ class AppointmentController extends Controller
     public function assign(Appointment $appointment)
     {
         abort_unless(auth()->user()->can('edit appointments'), 403);
-        $this->ensureAppointmentStatus($appointment, ['pending']);
+        $this->ensureAppointmentStatus($appointment, ['pending', 'rescheduled']);
 
         $appointment->load(['visitor', 'department']);
 
@@ -240,7 +240,7 @@ class AppointmentController extends Controller
     public function assignStore(Request $request, Appointment $appointment)
     {
         abort_unless(auth()->user()->can('edit appointments'), 403);
-        $this->ensureAppointmentStatus($appointment, ['pending']);
+        $this->ensureAppointmentStatus($appointment, ['pending', 'rescheduled']);
 
         $request->validate([
             'user_id' => [
@@ -319,30 +319,33 @@ class AppointmentController extends Controller
     public function forward(Appointment $appointment)
     {
         $this->authorizeAppointmentForward($appointment);
-        $this->ensureAppointmentStatus($appointment, ['pending', 'confirmed']);
+        $this->ensureAppointmentStatus($appointment, ['pending', 'confirmed', 'rescheduled']);
 
         $appointment->load(['visitor', 'department', 'staff']);
-        $users = $this->forwardableUsers($appointment)->get();
+        $departments = Department::active()->orderBy('name')->get();
+        $selectedDepartmentId = request('department_id', old('department_id', $appointment->department_id));
+        $users = $this->forwardableUsers($appointment, $selectedDepartmentId)->get();
 
-        return view('admin.appointments.forward', compact('appointment', 'users'));
+        return view('admin.appointments.forward', compact('appointment', 'departments', 'selectedDepartmentId', 'users'));
     }
 
     public function forwardStore(Request $request, Appointment $appointment)
     {
         $this->authorizeAppointmentForward($appointment);
-        $this->ensureAppointmentStatus($appointment, ['pending', 'confirmed']);
+        $this->ensureAppointmentStatus($appointment, ['pending', 'confirmed', 'rescheduled']);
 
         $request->validate([
+            'department_id' => ['required', 'exists:departments,id'],
             'user_id' => [
                 'required',
                 'exists:users,id',
-                function ($attribute, $value, $fail) use ($appointment) {
-                    $validOfficer = $this->forwardableUsers($appointment)
+                function ($attribute, $value, $fail) use ($appointment, $request) {
+                    $validOfficer = $this->forwardableUsers($appointment, $request->department_id)
                         ->where('id', $value)
                         ->exists();
 
                     if (! $validOfficer) {
-                        $fail('Please choose an active officer, secretary, or staff user from this department.');
+                        $fail('Please choose an active officer, secretary, or employee from the selected department.');
                     }
                 },
             ],
@@ -355,7 +358,8 @@ class AppointmentController extends Controller
 
         $appointment->update([
             'user_id' => $newOfficer->id,
-            'approval_token' => $appointment->status === 'pending' ? Str::random(64) : null,
+            'department_id' => $request->department_id,
+            'approval_token' => in_array($appointment->status, ['pending', 'rescheduled'], true) ? Str::random(64) : null,
         ]);
 
         $this->recordActivity(
@@ -370,10 +374,12 @@ class AppointmentController extends Controller
                 'to_user_id' => $newOfficer->id,
                 'to_user_name' => $newOfficer->name,
                 'to_user_email' => $newOfficer->email,
+                'to_department_id' => $request->department_id,
+                'to_department_name' => $newOfficer->department?->name,
             ]
         );
 
-        $reviewUrl = $appointment->status === 'pending'
+        $reviewUrl = in_array($appointment->status, ['pending', 'rescheduled'], true)
             ? URL::temporarySignedRoute(
                 'officer.review',
                 now()->addDays(2),
@@ -419,10 +425,71 @@ class AppointmentController extends Controller
             );
     }
 
+    public function reschedule(Appointment $appointment)
+    {
+        $this->authorizeAppointmentReschedule($appointment);
+        $this->ensureAppointmentStatus($appointment, ['pending', 'confirmed', 'rescheduled']);
+
+        $appointment->load(['visitor', 'department', 'staff']);
+
+        return view('admin.appointments.reschedule', compact('appointment'));
+    }
+
+    public function rescheduleStore(Request $request, Appointment $appointment)
+    {
+        $this->authorizeAppointmentReschedule($appointment);
+        $this->ensureAppointmentStatus($appointment, ['pending', 'confirmed', 'rescheduled']);
+
+        $validated = $request->validate([
+            'appointment_date' => 'required|date|after_or_equal:today',
+            'appointment_time' => 'required|date_format:H:i',
+            'reason' => 'required|string|max:1000',
+        ]);
+
+        $appointment->load(['department']);
+        $this->ensureDateIsOpen($validated['appointment_date']);
+        $this->ensureSlotIsAvailableForAppointment(
+            $appointment,
+            $validated['appointment_date'],
+            $validated['appointment_time']
+        );
+
+        $oldDate = $appointment->appointment_date->format('d M Y');
+        $oldTime = Carbon::parse($appointment->appointment_time)->format('h:i A');
+
+        $appointment->update([
+            'appointment_date' => $validated['appointment_date'],
+            'appointment_time' => $validated['appointment_time'],
+            'status' => 'rescheduled',
+            'notes' => trim(($appointment->notes ? $appointment->notes."\n\n" : '').'Reschedule reason: '.$validated['reason']),
+        ]);
+
+        $newDate = Carbon::parse($validated['appointment_date'])->format('d M Y');
+        $newTime = Carbon::parse($validated['appointment_time'])->format('h:i A');
+
+        $this->recordActivity(
+            $appointment,
+            'rescheduled',
+            'Appointment rescheduled',
+            $validated['reason'],
+            $request->user(),
+            [
+                'old_date' => $oldDate,
+                'old_time' => $oldTime,
+                'new_date' => $newDate,
+                'new_time' => $newTime,
+            ]
+        );
+
+        return redirect()
+            ->route('admin.appointments.show', $appointment)
+            ->with('success', "Appointment rescheduled to {$newDate} at {$newTime}.");
+    }
+
     public function confirm(Appointment $appointment)
     {
         abort_unless(auth()->user()->can('confirm appointments'), 403);
-        $this->ensureAppointmentStatus($appointment, ['pending']);
+        $this->ensureAppointmentStatus($appointment, ['pending', 'rescheduled']);
 
         $appointment->confirm();
 
@@ -469,7 +536,7 @@ class AppointmentController extends Controller
     public function cancel(Request $request, Appointment $appointment)
     {
         abort_unless(auth()->user()->can('cancel appointments'), 403);
-        $this->ensureAppointmentStatus($appointment, ['pending', 'confirmed']);
+        $this->ensureAppointmentStatus($appointment, ['pending', 'confirmed', 'rescheduled']);
         $request->validate(['reason' => 'nullable|string|max:255']);
 
         $appointment->cancel($request->reason ?? '');
@@ -702,7 +769,7 @@ class AppointmentController extends Controller
             abort(403);
         }
 
-        if ($appointment->officer_reviewed_at || $appointment->status !== 'pending') {
+        if ($appointment->officer_reviewed_at || ! in_array($appointment->status, ['pending', 'rescheduled'], true)) {
             throw ValidationException::withMessages([
                 'appointment' => 'This appointment has already been reviewed.',
             ]);
@@ -744,11 +811,22 @@ class AppointmentController extends Controller
         }
     }
 
-    private function forwardableUsers(Appointment $appointment)
+    private function authorizeAppointmentReschedule(Appointment $appointment): void
+    {
+        $user = auth()->user();
+        abort_unless($user->can('edit appointments') || $user->isStaff(), 403);
+
+        if ($user->isStaff() && ! $user->isAdmin() && ! $user->isReceptionist()) {
+            abort_unless($appointment->user_id === $user->id, 403);
+        }
+    }
+
+    private function forwardableUsers(Appointment $appointment, int|string|null $departmentId = null)
     {
         return User::role('staff')
+            ->with('department')
             ->where('is_active', true)
-            ->where('department_id', $appointment->department_id)
+            ->where('department_id', $departmentId ?: $appointment->department_id)
             ->where('id', '!=', $appointment->user_id)
             ->orderBy('name');
     }
@@ -793,6 +871,43 @@ class AppointmentController extends Controller
         if (! $slot['available']) {
             throw ValidationException::withMessages([
                 'appointment_time' => 'This time slot has already been booked. Please choose another available slot.',
+            ]);
+        }
+    }
+
+    private function ensureSlotIsAvailableForAppointment(Appointment $appointment, string $date, string $time): void
+    {
+        $slot = collect($appointment->department->getAvailableSlots($date))
+            ->firstWhere('time', $time);
+
+        if (! $slot) {
+            throw ValidationException::withMessages([
+                'appointment_time' => 'Please choose a valid time slot for the selected department.',
+            ]);
+        }
+
+        $slotAlreadyBooked = Appointment::where('department_id', $appointment->department_id)
+            ->whereDate('appointment_date', $date)
+            ->where('appointment_time', $time)
+            ->where('id', '!=', $appointment->id)
+            ->whereNotIn('status', ['cancelled', 'no_show'])
+            ->exists();
+
+        if ($slotAlreadyBooked) {
+            throw ValidationException::withMessages([
+                'appointment_time' => 'This time slot has already been booked. Please choose another available slot.',
+            ]);
+        }
+
+        $dailyCount = Appointment::where('department_id', $appointment->department_id)
+            ->whereDate('appointment_date', $date)
+            ->where('id', '!=', $appointment->id)
+            ->whereNotIn('status', ['cancelled', 'no_show'])
+            ->count();
+
+        if ($dailyCount >= $appointment->department->max_appointments_per_day) {
+            throw ValidationException::withMessages([
+                'appointment_date' => 'The selected department has reached its appointment limit for this date.',
             ]);
         }
     }

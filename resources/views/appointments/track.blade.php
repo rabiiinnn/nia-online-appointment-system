@@ -63,8 +63,21 @@
 
         <p>
             <strong>Status:</strong>
-            {{ ucfirst($appointment->status) }}
+            {{ ucfirst(str_replace('_', ' ', $appointment->status)) }}
         </p>
+
+        @if($appointment->status === 'rescheduled')
+            <p style="background:#fff7ed;border:1px solid #fed7aa;padding:12px;color:#9a3412;">
+                Your appointment schedule has been updated. Please attend on the latest date and time shown above.
+            </p>
+        @endif
+
+        @if($appointment->cancellation_reason)
+            <p>
+                <strong>Reason:</strong>
+                {{ $appointment->cancellation_reason }}
+            </p>
+        @endif
 
     @elseif(request('code'))
 
