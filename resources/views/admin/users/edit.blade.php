@@ -33,20 +33,8 @@
             </div>
 
             <div class="mb-4">
-                <label>Role</label>
-                @php($currentRole = old('role', $user->roles->first()?->name))
-                <select name="role" class="w-full border rounded p-2" required>
-                    <option value="">Select Role</option>
-                    <option value="staff" @selected($currentRole === 'staff')>Officer / Secretary / Staff</option>
-                    <option value="receptionist" @selected($currentRole === 'receptionist')>Receptionist</option>
-                    <option value="admin" @selected($currentRole === 'admin')>Administrator</option>
-                </select>
-                @error('role') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
-            </div>
-
-            <div class="mb-4">
                 <label>Department</label>
-                <select name="department_id" class="w-full border rounded p-2">
+                <select name="department_id" class="w-full border rounded p-2" @unless($user->hasRole('admin')) required @endunless>
                     <option value="">Select Department</option>
                     @foreach($departments as $department)
                         <option value="{{ $department->id }}" @selected(old('department_id', $user->department_id) == $department->id)>
@@ -54,14 +42,24 @@
                         </option>
                     @endforeach
                 </select>
-                <p class="text-sm text-gray-500 mt-1">Required for officers, secretaries, staff, and receptionists.</p>
+                <p class="text-sm text-gray-500 mt-1">
+                    @if($user->hasRole('admin'))
+                        Optional for system administrators. Required for office employees.
+                    @else
+                        Employees are grouped under their working department.
+                    @endif
+                </p>
                 @error('department_id') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
             </div>
 
             <div class="mb-4">
-                <label>Designation</label>
-                <input type="text" name="designation" value="{{ old('designation', $user->designation) }}" class="w-full border rounded p-2" required>
+                <label>Position / Designation</label>
+                <input type="text" name="designation" value="{{ old('designation', $user->designation) }}" class="w-full border rounded p-2" placeholder="Secretary, Section Officer, IT Officer" required>
                 @error('designation') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
+            </div>
+
+            <div class="mb-4 rounded border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">
+                Access level is managed internally. Designation is the employee's official job title.
             </div>
 
             <label class="mb-6 flex items-center gap-2">

@@ -55,24 +55,11 @@
             </div>
 
             <div class="mb-4">
-                <label>Role</label>
-
-                <select name="role"
-                        class="w-full border rounded p-2"
-                        required>
-                    <option value="">Select Role</option>
-                    <option value="staff" @selected(old('role') === 'staff')>Officer / Secretary / Staff</option>
-                    <option value="receptionist" @selected(old('role') === 'receptionist')>Receptionist</option>
-                    <option value="admin" @selected(old('role') === 'admin')>Administrator</option>
-                </select>
-                @error('role') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
-            </div>
-
-            <div class="mb-4">
                 <label>Department</label>
 
                 <select name="department_id"
-                        class="w-full border rounded p-2">
+                        class="w-full border rounded p-2"
+                        required>
 
                     <option value="">
                         Select Department
@@ -87,20 +74,24 @@
                     @endforeach
 
                 </select>
-                <p class="text-sm text-gray-500 mt-1">Required for officers and receptionists.</p>
+                <p class="text-sm text-gray-500 mt-1">Employees are grouped under their working department.</p>
                 @error('department_id') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
             </div>
 
             <div class="mb-4">
-                <label>Designation</label>
+                <label>Position / Designation</label>
 
                 <input type="text"
                        name="designation"
                        value="{{ old('designation') }}"
                        class="w-full border rounded p-2"
-                       placeholder="Section Officer"
+                       placeholder="Secretary, Section Officer, IT Officer"
                        required>
                 @error('designation') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
+            </div>
+
+            <div class="mb-4 rounded border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">
+                New employees receive staff access automatically. Their department and designation decide where they appear and how appointments can be assigned or forwarded.
             </div>
 
             <button type="submit"

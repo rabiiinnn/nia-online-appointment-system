@@ -4,10 +4,10 @@
         <div class="flex flex-col md:flex-row md:items-center md:justify-between">
             <div>
                 <h2 class="text-3xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
-                    {{ $staffOnly ? 'My Appointment Desk' : 'NIA Smart Dashboard' }}
+                    {{ $adminDashboard ? 'NIA Smart Dashboard' : ($receptionistDashboard ? 'Reception Desk Dashboard' : 'My Employee Dashboard') }}
                 </h2>
                 <p class="text-sm text-gray-500 mt-1">
-                    {{ $staffOnly ? 'Assigned appointment reviews, schedules, and decisions' : 'Nepal Insurance Authority Appointment Management System' }}
+                    {{ $adminDashboard ? 'Nepal Insurance Authority Appointment Management System' : 'Assigned appointments, schedules, forwarding, and daily decisions' }}
                 </p>
             </div>
 
@@ -28,23 +28,25 @@
                 @can('view appointments')
                     <a href="{{ route('admin.appointments.index') }}"
                        class="px-5 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-medium shadow-lg hover:scale-105 transition">
-                        Manage Appointments
+                        {{ $adminDashboard ? 'Manage Appointments' : ($receptionistDashboard ? 'Appointment Desk' : 'My Appointments') }}
                     </a>
                 @endcan
 
-                @can('create appointments')
-                    <a href="{{ route('admin.appointments.walkin') }}"
-                       class="px-5 py-3 rounded-xl bg-gradient-to-r from-green-500 to-emerald-600 text-white font-medium shadow-lg hover:scale-105 transition">
-                        Register Walk-in
-                    </a>
-                @endcan
+                @if($adminDashboard || $receptionistDashboard)
+                    @can('create appointments')
+                        <a href="{{ route('admin.appointments.walkin') }}"
+                           class="px-5 py-3 rounded-xl bg-gradient-to-r from-green-500 to-emerald-600 text-white font-medium shadow-lg hover:scale-105 transition">
+                            Register Walk-in
+                        </a>
+                    @endcan
+                @endif
 
-                @can('view departments')
+                @if($adminDashboard)
                     <a href="{{ route('admin.departments.index') }}"
                        class="px-5 py-3 rounded-xl bg-gradient-to-r from-purple-500 to-pink-600 text-white font-medium shadow-lg hover:scale-105 transition">
                         Departments
                     </a>
-                @endcan
+                @endif
 
             </div>
 
@@ -105,23 +107,23 @@
             <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
 
                 <div class="bg-white/80 backdrop-blur-md shadow-xl rounded-2xl p-6">
-                    <p class="text-sm text-gray-500">{{ $staffOnly ? 'Assigned to Me' : 'This Month' }}</p>
+                    <p class="text-sm text-gray-500">{{ $employeeDashboard ? 'Assigned to My Desk' : 'This Month' }}</p>
                     <h3 class="text-4xl font-bold mt-2 text-indigo-600">
-                        {{ $staffOnly ? $stats['assigned_total'] : $stats['month_total'] }}
+                        {{ $employeeDashboard ? $stats['assigned_total'] : $stats['month_total'] }}
                     </h3>
                 </div>
 
                 <div class="bg-white/80 backdrop-blur-md shadow-xl rounded-2xl p-6">
-                    <p class="text-sm text-gray-500">{{ $staffOnly ? 'My Visitors' : 'Total Visitors' }}</p>
+                    <p class="text-sm text-gray-500">{{ $employeeDashboard ? 'My Visitors' : 'Total Visitors' }}</p>
                     <h3 class="text-4xl font-bold mt-2 text-emerald-600">
                         {{ $stats['total_visitors'] }}
                     </h3>
                 </div>
 
                 <div class="bg-white/80 backdrop-blur-md shadow-xl rounded-2xl p-6">
-                    <p class="text-sm text-gray-500">{{ $staffOnly ? 'Pending Review' : 'Departments' }}</p>
+                    <p class="text-sm text-gray-500">{{ $employeeDashboard ? 'Pending Review' : 'Departments' }}</p>
                     <h3 class="text-4xl font-bold mt-2 text-pink-600">
-                        {{ $staffOnly ? $stats['pending_total'] : $stats['total_departments'] }}
+                        {{ $employeeDashboard ? $stats['pending_total'] : $stats['total_departments'] }}
                     </h3>
                 </div>
 
@@ -131,7 +133,7 @@
             <div class="bg-gradient-to-r from-indigo-600 to-blue-700 text-white rounded-3xl shadow-2xl p-6 mb-6">
                 <div class="flex items-center justify-between">
                     <h3 class="text-xl font-bold">
-                        Operational Insights
+                        {{ $adminDashboard ? 'Operational Insights' : 'My Work Summary' }}
                     </h3>
 
                     <span class="bg-white/20 px-3 py-1 rounded-full text-xs">
@@ -142,14 +144,14 @@
                 <div class="grid md:grid-cols-3 gap-4 mt-5">
 
                     <div class="bg-white/10 rounded-xl p-4 backdrop-blur">
-                        <p class="text-sm opacity-80">Most Active Department</p>
+                        <p class="text-sm opacity-80">{{ $adminDashboard ? 'Most Active Department' : 'My Department' }}</p>
                         <h4 class="text-lg font-bold">
-                            {{ $departmentStats->first()?->name ?? 'N/A' }}
+                            {{ $adminDashboard ? ($departmentStats->first()?->name ?? 'N/A') : (auth()->user()->department?->name ?? 'N/A') }}
                         </h4>
                     </div>
 
                     <div class="bg-white/10 rounded-xl p-4 backdrop-blur">
-                        <p class="text-sm opacity-80">Monthly Demand</p>
+                        <p class="text-sm opacity-80">{{ $adminDashboard ? 'Monthly Demand' : 'My Monthly Appointments' }}</p>
                         <h4 class="text-lg font-bold">
                             {{ $stats['month_total'] }} Appointments
                         </h4>
@@ -164,12 +166,12 @@
 
                 </div>
 
-                @can('edit appointments')
+                @if($adminDashboard || $receptionistDashboard)
                     <div class="mt-4 rounded-xl bg-white/10 p-4 text-sm">
                         <span class="font-semibold">{{ $stats['unassigned_total'] }}</span>
                         pending appointment{{ $stats['unassigned_total'] === 1 ? '' : 's' }} still need officer assignment.
                     </div>
-                @endcan
+                @endif
             </div>
 
             {{-- Recent Appointments --}}
@@ -177,7 +179,7 @@
 
                 <div class="bg-gradient-to-r from-blue-600 to-indigo-600 p-5">
                     <h3 class="font-bold text-xl text-white">
-                        {{ $staffOnly ? 'My Assigned Appointments' : 'Recent Appointments' }}
+                        {{ $employeeDashboard ? 'My Assigned Appointments' : 'Recent Appointments' }}
                     </h3>
                 </div>
 
@@ -265,64 +267,139 @@
                 </div>
             </div>
 
-            {{-- Department Statistics --}}
-            <div class="bg-white/80 backdrop-blur-md shadow-2xl rounded-3xl overflow-hidden">
+            @if($adminDashboard)
+                {{-- Department Statistics --}}
+                <div class="bg-white/80 backdrop-blur-md shadow-2xl rounded-3xl overflow-hidden">
 
-                <div class="bg-gradient-to-r from-purple-600 to-pink-600 p-5">
-                    <h3 class="font-bold text-xl text-white">
-                        Department Statistics
-                    </h3>
+                    <div class="bg-gradient-to-r from-purple-600 to-pink-600 p-5">
+                        <h3 class="font-bold text-xl text-white">
+                            Department Statistics
+                        </h3>
+                    </div>
+
+                    <div class="overflow-x-auto">
+
+                        <table class="w-full">
+
+                            <thead class="bg-gray-100">
+                                <tr>
+                                    <th class="p-4 text-left">Department</th>
+                                    <th class="p-4 text-left">Today</th>
+                                    <th class="p-4 text-left">This Month</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+
+                            @forelse($departmentStats as $department)
+
+                                <tr class="border-t hover:bg-purple-50 transition">
+
+                                    <td class="p-4 font-medium">
+                                        {{ $department->name }}
+                                    </td>
+
+                                    <td class="p-4">
+                                        {{ $department->today_count }}
+                                    </td>
+
+                                    <td class="p-4">
+                                        {{ $department->month_count }}
+                                    </td>
+
+                                </tr>
+
+                            @empty
+
+                                <tr>
+                                    <td colspan="3" class="p-6 text-center text-gray-500">
+                                        No department data available.
+                                    </td>
+                                </tr>
+
+                            @endforelse
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
                 </div>
+            @else
+                {{-- Employee Schedule --}}
+                <div class="bg-white/80 backdrop-blur-md shadow-2xl rounded-3xl overflow-hidden">
 
-                <div class="overflow-x-auto">
+                    <div class="bg-gradient-to-r from-purple-600 to-pink-600 p-5">
+                        <h3 class="font-bold text-xl text-white">
+                            Today's Schedule
+                        </h3>
+                    </div>
 
-                    <table class="w-full">
+                    <div class="overflow-x-auto">
 
-                        <thead class="bg-gray-100">
-                            <tr>
-                                <th class="p-4 text-left">Department</th>
-                                <th class="p-4 text-left">Today</th>
-                                <th class="p-4 text-left">This Month</th>
-                            </tr>
-                        </thead>
+                        <table class="w-full">
 
-                        <tbody>
+                            <thead class="bg-gray-100">
+                                <tr>
+                                    <th class="p-4 text-left">Time</th>
+                                    <th class="p-4 text-left">Visitor</th>
+                                    <th class="p-4 text-left">Department</th>
+                                    <th class="p-4 text-left">Status</th>
+                                    <th class="p-4 text-left">Action</th>
+                                </tr>
+                            </thead>
 
-                        @forelse($departmentStats as $department)
+                            <tbody>
 
-                            <tr class="border-t hover:bg-purple-50 transition">
+                            @forelse($todayAppointments as $appointment)
 
-                                <td class="p-4 font-medium">
-                                    {{ $department->name }}
-                                </td>
+                                <tr class="border-t hover:bg-purple-50 transition">
 
-                                <td class="p-4">
-                                    {{ $department->today_count }}
-                                </td>
+                                    <td class="p-4 font-medium">
+                                        {{ \Carbon\Carbon::parse($appointment->appointment_time)->format('h:i A') }}
+                                    </td>
 
-                                <td class="p-4">
-                                    {{ $department->month_count }}
-                                </td>
+                                    <td class="p-4">
+                                        {{ $appointment->visitor->full_name ?? '-' }}
+                                    </td>
 
-                            </tr>
+                                    <td class="p-4">
+                                        {{ $appointment->department->name ?? '-' }}
+                                    </td>
 
-                        @empty
+                                    <td class="p-4">
+                                        <span class="px-3 py-1 rounded-full text-xs {{ $appointment->getStatusBadgeClass() }}">
+                                            {{ ucfirst(str_replace('_', '-', $appointment->status)) }}
+                                        </span>
+                                    </td>
 
-                            <tr>
-                                <td colspan="3" class="p-6 text-center text-gray-500">
-                                    No department data available.
-                                </td>
-                            </tr>
+                                    <td class="p-4">
+                                        <a href="{{ route('admin.appointments.show', $appointment) }}" class="text-sm text-blue-600 hover:underline">
+                                            View
+                                        </a>
+                                    </td>
 
-                        @endforelse
+                                </tr>
 
-                        </tbody>
+                            @empty
 
-                    </table>
+                                <tr>
+                                    <td colspan="5" class="p-6 text-center text-gray-500">
+                                        No appointments scheduled for today.
+                                    </td>
+                                </tr>
+
+                            @endforelse
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
 
                 </div>
-
-            </div>
+            @endif
 
         </div>
     </div>

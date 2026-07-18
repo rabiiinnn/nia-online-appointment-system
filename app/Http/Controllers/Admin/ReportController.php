@@ -9,6 +9,15 @@ use Illuminate\Http\Request;
 
 class ReportController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware(function ($request, $next) {
+            abort_unless($request->user()?->isAdmin(), 403);
+
+            return $next($request);
+        });
+    }
+
     public function __invoke(Request $request)
     {
         abort_unless($request->user()->can('view reports'), 403);

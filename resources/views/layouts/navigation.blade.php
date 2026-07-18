@@ -20,21 +20,17 @@
                             {{ __('Appointments') }}
                         </x-nav-link>
                     @endcan
-                    @can('view departments')
+                    @if(auth()->user()->isAdmin())
                         <x-nav-link :href="route('admin.departments.index')" :active="request()->routeIs('admin.departments.*')">
                             {{ __('Departments') }}
                         </x-nav-link>
-                    @endcan
-                    @can('view users')
                         <x-nav-link :href="route('admin.users.index')" :active="request()->routeIs('admin.users.*')">
                             {{ __('Employees') }}
                         </x-nav-link>
-                    @endcan
-                    @can('view reports')
                         <x-nav-link :href="route('admin.reports.index')" :active="request()->routeIs('admin.reports.*')">
                             {{ __('Reports') }}
                         </x-nav-link>
-                    @endcan
+                    @endif
                 </div>
             </div>
 
@@ -95,21 +91,17 @@
                     {{ __('Appointments') }}
                 </x-responsive-nav-link>
             @endcan
-            @can('view departments')
+            @if(auth()->user()->isAdmin())
                 <x-responsive-nav-link :href="route('admin.departments.index')" :active="request()->routeIs('admin.departments.*')">
                     {{ __('Departments') }}
                 </x-responsive-nav-link>
-            @endcan
-            @can('view users')
                 <x-responsive-nav-link :href="route('admin.users.index')" :active="request()->routeIs('admin.users.*')">
                     {{ __('Employees') }}
                 </x-responsive-nav-link>
-            @endcan
-            @can('view reports')
                 <x-responsive-nav-link :href="route('admin.reports.index')" :active="request()->routeIs('admin.reports.*')">
                     {{ __('Reports') }}
                 </x-responsive-nav-link>
-            @endcan
+            @endif
         </div>
 
         <!-- Responsive Settings Options -->

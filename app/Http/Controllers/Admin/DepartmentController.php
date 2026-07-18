@@ -10,6 +10,12 @@ class DepartmentController extends Controller
 {
     public function __construct()
     {
+        $this->middleware(function ($request, $next) {
+            abort_unless($request->user()?->isAdmin(), 403);
+
+            return $next($request);
+        });
+
         $this->middleware('permission:view departments')->only(['index', 'show']);
         $this->middleware('permission:create departments')->only(['create', 'store']);
         $this->middleware('permission:edit departments')->only(['edit', 'update']);
@@ -35,23 +41,23 @@ class DepartmentController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'name'                     => 'required|string|max:100|unique:departments',
-            'code'                     => 'nullable|string|max:10|unique:departments',
-            'description'              => 'nullable|string|max:500',
-            'working_start'            => 'required|date_format:H:i',
-            'working_end'              => 'required|date_format:H:i|after:working_start',
-            'slot_duration'            => 'required|integer|in:15,20,30,45,60',
+            'name' => 'required|string|max:100|unique:departments',
+            'code' => 'nullable|string|max:10|unique:departments',
+            'description' => 'nullable|string|max:500',
+            'working_start' => 'required|date_format:H:i',
+            'working_end' => 'required|date_format:H:i|after:working_start',
+            'slot_duration' => 'required|integer|in:15,20,30,45,60',
             'max_appointments_per_day' => 'required|integer|min:1|max:100',
-            'status'                   => 'boolean',
+            'status' => 'boolean',
         ]);
 
-        $validated['code']   = strtoupper($validated['code'] ?? '');
+        $validated['code'] = strtoupper($validated['code'] ?? '');
         $validated['status'] = $request->boolean('status', true);
 
         Department::create($validated);
 
         return redirect()->route('admin.departments.index')
-                         ->with('success', 'Department created successfully.');
+            ->with('success', 'Department created successfully.');
     }
 
     public function show(Department $department)
@@ -70,14 +76,14 @@ class DepartmentController extends Controller
     public function update(Request $request, Department $department)
     {
         $validated = $request->validate([
-            'name'                     => 'required|string|max:100|unique:departments,name,' . $department->id,
-            'code'                     => 'nullable|string|max:10|unique:departments,code,' . $department->id,
-            'description'              => 'nullable|string|max:500',
-            'working_start'            => 'required|date_format:H:i',
-            'working_end'              => 'required|date_format:H:i|after:working_start',
-            'slot_duration'            => 'required|integer|in:15,20,30,45,60',
+            'name' => 'required|string|max:100|unique:departments,name,'.$department->id,
+            'code' => 'nullable|string|max:10|unique:departments,code,'.$department->id,
+            'description' => 'nullable|string|max:500',
+            'working_start' => 'required|date_format:H:i',
+            'working_end' => 'required|date_format:H:i|after:working_start',
+            'slot_duration' => 'required|integer|in:15,20,30,45,60',
             'max_appointments_per_day' => 'required|integer|min:1|max:100',
-            'status'                   => 'boolean',
+            'status' => 'boolean',
         ]);
 
         $validated['status'] = $request->boolean('status');
@@ -85,7 +91,7 @@ class DepartmentController extends Controller
         $department->update($validated);
 
         return redirect()->route('admin.departments.index')
-                         ->with('success', 'Department updated successfully.');
+            ->with('success', 'Department updated successfully.');
     }
 
     public function destroy(Department $department)
@@ -97,6 +103,6 @@ class DepartmentController extends Controller
         $department->delete();
 
         return redirect()->route('admin.departments.index')
-                         ->with('success', 'Department deleted.');
+            ->with('success', 'Department deleted.');
     }
 }

@@ -13,6 +13,12 @@ class UserController extends Controller
 {
     public function __construct()
     {
+        $this->middleware(function ($request, $next) {
+            abort_unless($request->user()?->isAdmin(), 403);
+
+            return $next($request);
+        });
+
         $this->middleware('permission:view users')->only('index');
         $this->middleware('permission:create users')->only(['create', 'store']);
         $this->middleware('permission:edit users')->only(['edit', 'update']);
@@ -21,15 +27,18 @@ class UserController extends Controller
 
     public function index()
     {
-        $users = User::with(['department', 'roles'])
-            ->latest()
-            ->paginate(20);
-
-        $departments = Department::active()->get();
+        $employeeGroups = User::with(['department', 'roles'])
+            ->leftJoin('departments', 'users.department_id', '=', 'departments.id')
+            ->select('users.*')
+            ->orderByRaw('departments.name is null')
+            ->orderBy('departments.name')
+            ->orderBy('users.name')
+            ->get()
+            ->groupBy(fn (User $user) => $user->department?->name ?? 'System Administration');
 
         return view(
             'admin.users.index',
-            compact('users', 'departments')
+            compact('employeeGroups')
         );
     }
 
@@ -49,12 +58,7 @@ class UserController extends Controller
             'name' => 'required|string|max:255',
             'email' => 'required|email|unique:users,email',
             'password' => 'required|min:8',
-            'role' => ['required', Rule::in(['admin', 'receptionist', 'staff'])],
-            'department_id' => [
-                Rule::requiredIf(fn () => in_array($request->role, ['receptionist', 'staff'], true)),
-                'nullable',
-                'exists:departments,id',
-            ],
+            'department_id' => ['required', 'exists:departments,id'],
             'designation' => 'required|string|max:255',
             'phone' => ['nullable', 'string', 'regex:/^9[678]\d{8}$/'],
         ]);
@@ -69,11 +73,11 @@ class UserController extends Controller
             'is_active' => true,
             'email_verified_at' => now(),
         ]);
-        $user->assignRole($validated['role']);
+        $user->assignRole('staff');
 
         return redirect()
             ->route('admin.users.index')
-            ->with('success', 'Official user created successfully.');
+            ->with('success', 'Employee created successfully.');
     }
 
     public function edit(User $user)
@@ -90,9 +94,8 @@ class UserController extends Controller
             'name' => 'required|string|max:255',
             'email' => ['required', 'email', Rule::unique('users', 'email')->ignore($user->id)],
             'password' => 'nullable|min:8',
-            'role' => ['required', Rule::in(['admin', 'receptionist', 'staff'])],
             'department_id' => [
-                Rule::requiredIf(fn () => in_array($request->role, ['receptionist', 'staff'], true)),
+                Rule::requiredIf(fn () => ! $user->hasRole('admin')),
                 'nullable',
                 'exists:departments,id',
             ],
@@ -115,11 +118,14 @@ class UserController extends Controller
         }
 
         $user->update($updates);
-        $user->syncRoles([$validated['role']]);
+
+        if ($user->roles()->doesntExist()) {
+            $user->assignRole('staff');
+        }
 
         return redirect()
             ->route('admin.users.index')
-            ->with('success', 'Official user updated successfully.');
+            ->with('success', 'Employee updated successfully.');
     }
 
     public function destroy(Request $request, User $user)
@@ -131,11 +137,11 @@ class UserController extends Controller
         if ($user->appointments()->exists()) {
             $user->update(['is_active' => false]);
 
-            return back()->with('warning', 'User has appointment history, so the account was deactivated instead of deleted.');
+            return back()->with('warning', 'Employee has appointment history, so the account was deactivated instead of deleted.');
         }
 
         $user->delete();
 
-        return back()->with('success', 'Official user deleted successfully.');
+        return back()->with('success', 'Employee deleted successfully.');
     }
 }

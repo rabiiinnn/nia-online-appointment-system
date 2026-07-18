@@ -59,7 +59,7 @@ class DatabaseSeeder extends Seeder
         $admin = Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
         $admin->syncPermissions(Permission::all());
 
-        // Receptionist: appointment management + view departments/users
+        // Receptionist: appointment desk operations only
         $receptionist = Role::firstOrCreate(['name' => 'receptionist', 'guard_name' => 'web']);
         $receptionist->syncPermissions([
             'view appointments',
@@ -69,59 +69,56 @@ class DatabaseSeeder extends Seeder
             'cancel appointments',
             'mark complete appointments',
             'mark no-show appointments',
-            'view departments',
-            'view users',
         ]);
 
         // Staff: view own appointments + manage own availability
         $staff = Role::firstOrCreate(['name' => 'staff', 'guard_name' => 'web']);
         $staff->syncPermissions([
             'view appointments',
-            'view departments',
             'manage own availability',
         ]);
 
         // ── 3. Create Departments ────────────────────────────────
         $departments = [
             [
-                'name'                     => 'Insurance Licensing',
-                'code'                     => 'LIC',
-                'description'              => 'Handles insurance company licensing and renewals',
-                'working_start'            => '09:00',
-                'working_end'              => '17:00',
-                'slot_duration'            => 30,
+                'name' => 'Insurance Licensing',
+                'code' => 'LIC',
+                'description' => 'Handles insurance company licensing and renewals',
+                'working_start' => '09:00',
+                'working_end' => '17:00',
+                'slot_duration' => 30,
                 'max_appointments_per_day' => 16,
-                'status'                   => true,
+                'status' => true,
             ],
             [
-                'name'                     => 'Inspection & Survey',
-                'code'                     => 'INS',
-                'description'              => 'Insurance inspection and survey management',
-                'working_start'            => '10:00',
-                'working_end'              => '16:00',
-                'slot_duration'            => 45,
+                'name' => 'Inspection & Survey',
+                'code' => 'INS',
+                'description' => 'Insurance inspection and survey management',
+                'working_start' => '10:00',
+                'working_end' => '16:00',
+                'slot_duration' => 45,
                 'max_appointments_per_day' => 8,
-                'status'                   => true,
+                'status' => true,
             ],
             [
-                'name'                     => 'Complaint & Grievance',
-                'code'                     => 'CGR',
-                'description'              => 'Public complaints and grievance handling',
-                'working_start'            => '09:30',
-                'working_end'              => '16:30',
-                'slot_duration'            => 30,
+                'name' => 'Complaint & Grievance',
+                'code' => 'CGR',
+                'description' => 'Public complaints and grievance handling',
+                'working_start' => '09:30',
+                'working_end' => '16:30',
+                'slot_duration' => 30,
                 'max_appointments_per_day' => 12,
-                'status'                   => true,
+                'status' => true,
             ],
             [
-                'name'                     => 'Finance & Accounts',
-                'code'                     => 'FIN',
-                'description'              => 'Financial matters, fee payments',
-                'working_start'            => '10:00',
-                'working_end'              => '15:00',
-                'slot_duration'            => 20,
+                'name' => 'Finance & Accounts',
+                'code' => 'FIN',
+                'description' => 'Financial matters, fee payments',
+                'working_start' => '10:00',
+                'working_end' => '15:00',
+                'slot_duration' => 20,
                 'max_appointments_per_day' => 15,
-                'status'                   => true,
+                'status' => true,
             ],
         ];
 
@@ -143,9 +140,9 @@ class DatabaseSeeder extends Seeder
             $adminUser = User::firstOrCreate(
                 ['email' => 'admin@nia.gov.np'],
                 [
-                    'name'     => 'NIA Administrator',
+                    'name' => 'NIA Administrator',
                     'password' => Hash::make('Admin@123'),
-                    'phone'    => '9800000001',
+                    'phone' => '9800000001',
                     'email_verified_at' => now(),
                 ]
             );
@@ -173,11 +170,11 @@ class DatabaseSeeder extends Seeder
             $recUser = User::firstOrCreate(
                 ['email' => 'reception@nia.gov.np'],
                 [
-                    'name'          => 'Reception Desk',
-                    'password'      => Hash::make('Reception@123'),
-                    'phone'         => '9800000002',
+                    'name' => 'Reception Desk',
+                    'password' => Hash::make('Reception@123'),
+                    'phone' => '9800000002',
                     'department_id' => $licDept?->id,
-                    'designation'   => 'Receptionist',
+                    'designation' => 'Receptionist',
                     'email_verified_at' => now(),
                 ]
             );
@@ -187,11 +184,11 @@ class DatabaseSeeder extends Seeder
             $staffUser = User::firstOrCreate(
                 ['email' => 'staff@nia.gov.np'],
                 [
-                    'name'          => 'Ram Prasad Sharma',
-                    'password'      => Hash::make('Staff@123'),
-                    'phone'         => '9800000003',
+                    'name' => 'Ram Prasad Sharma',
+                    'password' => Hash::make('Staff@123'),
+                    'phone' => '9800000003',
                     'department_id' => $cgrDept?->id,
-                    'designation'   => 'Section Officer',
+                    'designation' => 'Section Officer',
                     'email_verified_at' => now(),
                 ]
             );
@@ -205,7 +202,7 @@ class DatabaseSeeder extends Seeder
             $this->command->info('   Demo Staff: staff@nia.gov.np / Staff@123');
         }
         if (env('SEED_ADMIN_EMAIL')) {
-            $this->command->info('   Company Admin: ' . env('SEED_ADMIN_EMAIL') . ' / configured in environment');
+            $this->command->info('   Company Admin: '.env('SEED_ADMIN_EMAIL').' / configured in environment');
         }
     }
 }

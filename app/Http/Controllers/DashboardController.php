@@ -11,9 +11,19 @@ class DashboardController extends Controller
     public function __invoke()
     {
         $user = auth()->user();
-        $staffOnly = $user->isStaff() && ! $user->isAdmin() && ! $user->isReceptionist();
+        $adminDashboard = $user->isAdmin();
+        $receptionistDashboard = $user->isReceptionist() && ! $adminDashboard;
+        $employeeDashboard = ! $adminDashboard;
         $appointmentScope = Appointment::query()
-            ->when($staffOnly, fn ($query) => $query->where('user_id', $user->id));
+            ->when($employeeDashboard, function ($query) use ($user, $receptionistDashboard) {
+                $query->where(function ($query) use ($user, $receptionistDashboard) {
+                    $query->where('user_id', $user->id);
+
+                    if ($receptionistDashboard && $user->department_id) {
+                        $query->orWhere('department_id', $user->department_id);
+                    }
+                });
+            });
 
         $stats = [
             'assigned_total' => (clone $appointmentScope)->count(),
@@ -24,21 +34,37 @@ class DashboardController extends Controller
             'month_total' => (clone $appointmentScope)->whereMonth('appointment_date', now()->month)->count(),
             'pending_total' => (clone $appointmentScope)->where('status', 'pending')->count(),
             'unassigned_total' => (clone $appointmentScope)->whereNull('user_id')->where('status', 'pending')->count(),
-            'total_visitors' => $staffOnly
+            'total_visitors' => $employeeDashboard
                 ? (clone $appointmentScope)->distinct('visitor_id')->count('visitor_id')
                 : Visitor::count(),
             'total_departments' => Department::active()->count(),
         ];
 
         $todayAppointments = Appointment::query()
-            ->when($staffOnly, fn ($query) => $query->where('user_id', $user->id))
+            ->when($employeeDashboard, function ($query) use ($user, $receptionistDashboard) {
+                $query->where(function ($query) use ($user, $receptionistDashboard) {
+                    $query->where('user_id', $user->id);
+
+                    if ($receptionistDashboard && $user->department_id) {
+                        $query->orWhere('department_id', $user->department_id);
+                    }
+                });
+            })
             ->today()
             ->with(['visitor', 'department', 'staff'])
             ->orderBy('appointment_time')
             ->get();
 
         $recentAppointments = Appointment::query()
-            ->when($staffOnly, fn ($query) => $query->where('user_id', $user->id))
+            ->when($employeeDashboard, function ($query) use ($user, $receptionistDashboard) {
+                $query->where(function ($query) use ($user, $receptionistDashboard) {
+                    $query->where('user_id', $user->id);
+
+                    if ($receptionistDashboard && $user->department_id) {
+                        $query->orWhere('department_id', $user->department_id);
+                    }
+                });
+            })
             ->with(['visitor', 'department', 'staff'])
             ->latest()
             ->limit(5)
@@ -55,7 +81,9 @@ class DashboardController extends Controller
             'todayAppointments',
             'recentAppointments',
             'departmentStats',
-            'staffOnly',
+            'adminDashboard',
+            'receptionistDashboard',
+            'employeeDashboard',
         ));
     }
 }
