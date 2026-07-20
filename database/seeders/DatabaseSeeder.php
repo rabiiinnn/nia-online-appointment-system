@@ -59,6 +59,19 @@ class DatabaseSeeder extends Seeder
         $admin = Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
         $admin->syncPermissions(Permission::all());
 
+        // Department Admin: manage appointments and employees for their own department
+        $departmentAdmin = Role::firstOrCreate(['name' => 'department_admin', 'guard_name' => 'web']);
+        $departmentAdmin->syncPermissions([
+            'view appointments',
+            'edit appointments',
+            'confirm appointments',
+            'cancel appointments',
+            'mark complete appointments',
+            'mark no-show appointments',
+            'view users',
+            'view reports',
+        ]);
+
         // Receptionist: appointment desk operations only
         $receptionist = Role::firstOrCreate(['name' => 'receptionist', 'guard_name' => 'web']);
         $receptionist->syncPermissions([

@@ -24,6 +24,9 @@
                         <x-nav-link :href="route('admin.departments.index')" :active="request()->routeIs('admin.departments.*')">
                             {{ __('Departments') }}
                         </x-nav-link>
+                    @endif
+
+                    @if(auth()->user()->isAdmin() || auth()->user()->isDepartmentAdmin())
                         <x-nav-link :href="route('admin.users.index')" :active="request()->routeIs('admin.users.*')">
                             {{ __('Employees') }}
                         </x-nav-link>
@@ -95,6 +98,9 @@
                 <x-responsive-nav-link :href="route('admin.departments.index')" :active="request()->routeIs('admin.departments.*')">
                     {{ __('Departments') }}
                 </x-responsive-nav-link>
+            @endif
+
+            @if(auth()->user()->isAdmin() || auth()->user()->isDepartmentAdmin())
                 <x-responsive-nav-link :href="route('admin.users.index')" :active="request()->routeIs('admin.users.*')">
                     {{ __('Employees') }}
                 </x-responsive-nav-link>

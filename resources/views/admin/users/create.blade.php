@@ -47,11 +47,35 @@
             <div class="mb-4">
                 <label>Password</label>
 
-                <input type="password"
-                       name="password"
-                       class="w-full border rounded p-2"
-                       required>
+                <div x-data="{ showPassword: false }" class="relative">
+                    <input :type="showPassword ? 'text' : 'password'"
+                           name="password"
+                           class="w-full border rounded p-2 pr-12"
+                           required>
+                    <button type="button"
+                            class="absolute inset-y-0 right-0 px-3 text-sm text-gray-500"
+                            @click="showPassword = ! showPassword"
+                            x-text="showPassword ? 'Hide' : 'View'">
+                    </button>
+                </div>
                 @error('password') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
+            </div>
+
+            <div class="mb-4">
+                <label>Access Level</label>
+
+                <select name="role"
+                        class="w-full border rounded p-2"
+                        required>
+                    <option value="">Select access level</option>
+                    @foreach($roles as $role => $label)
+                        <option value="{{ $role }}" @selected(old('role', 'staff') === $role)>
+                            {{ $label }}
+                        </option>
+                    @endforeach
+                </select>
+                <p class="text-sm text-gray-500 mt-1">Access level controls what this employee can see and manage in the system.</p>
+                @error('role') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
             </div>
 
             <div class="mb-4">
@@ -74,7 +98,7 @@
                     @endforeach
 
                 </select>
-                <p class="text-sm text-gray-500 mt-1">Employees are grouped under their working department.</p>
+                <p class="text-sm text-gray-500 mt-1">Required for department admins, reception desk, and employees. Optional only for super admin.</p>
                 @error('department_id') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
             </div>
 
@@ -91,7 +115,7 @@
             </div>
 
             <div class="mb-4 rounded border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">
-                New employees receive staff access automatically. Their department and designation decide where they appear and how appointments can be assigned or forwarded.
+                Super admin creates accounts and shares the email/password with employees. Employees can later use their dashboard based on this access level.
             </div>
 
             <button type="submit"

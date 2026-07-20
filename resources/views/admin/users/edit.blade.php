@@ -28,13 +28,36 @@
 
             <div class="mb-4">
                 <label>New Password</label>
-                <input type="password" name="password" class="w-full border rounded p-2" placeholder="Leave blank to keep current password">
+                <div x-data="{ showPassword: false }" class="relative">
+                    <input :type="showPassword ? 'text' : 'password'" name="password" class="w-full border rounded p-2 pr-12" placeholder="Leave blank to keep current password">
+                    <button type="button"
+                            class="absolute inset-y-0 right-0 px-3 text-sm text-gray-500"
+                            @click="showPassword = ! showPassword"
+                            x-text="showPassword ? 'Hide' : 'View'">
+                    </button>
+                </div>
+                <p class="text-sm text-gray-500 mt-1">Use this when an employee forgets their password. Leave blank if no password change is needed.</p>
                 @error('password') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
             </div>
 
             <div class="mb-4">
+                <label>Access Level</label>
+                @php($currentRole = old('role', $user->roles->first()?->name ?? 'staff'))
+                <select name="role" class="w-full border rounded p-2" required>
+                    <option value="">Select access level</option>
+                    @foreach($roles as $role => $label)
+                        <option value="{{ $role }}" @selected($currentRole === $role)>
+                            {{ $label }}
+                        </option>
+                    @endforeach
+                </select>
+                <p class="text-sm text-gray-500 mt-1">Access level controls system permissions. Designation below is the office job title.</p>
+                @error('role') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
+            </div>
+
+            <div class="mb-4">
                 <label>Department</label>
-                <select name="department_id" class="w-full border rounded p-2" @unless($user->hasRole('admin')) required @endunless>
+                <select name="department_id" class="w-full border rounded p-2">
                     <option value="">Select Department</option>
                     @foreach($departments as $department)
                         <option value="{{ $department->id }}" @selected(old('department_id', $user->department_id) == $department->id)>
@@ -43,11 +66,7 @@
                     @endforeach
                 </select>
                 <p class="text-sm text-gray-500 mt-1">
-                    @if($user->hasRole('admin'))
-                        Optional for system administrators. Required for office employees.
-                    @else
-                        Employees are grouped under their working department.
-                    @endif
+                    Required for department admins, reception desk, and employees. Optional only for super admin.
                 </p>
                 @error('department_id') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
             </div>
@@ -59,7 +78,7 @@
             </div>
 
             <div class="mb-4 rounded border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">
-                Access level is managed internally. Designation is the employee's official job title.
+                Super admin can reset the password here because this demo system does not use public forgot-password email flow yet.
             </div>
 
             <label class="mb-6 flex items-center gap-2">

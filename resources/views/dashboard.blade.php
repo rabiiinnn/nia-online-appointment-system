@@ -4,10 +4,10 @@
         <div class="flex flex-col md:flex-row md:items-center md:justify-between">
             <div>
                 <h2 class="text-3xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
-                    {{ $adminDashboard ? 'NIA Smart Dashboard' : ($receptionistDashboard ? 'Reception Desk Dashboard' : 'My Employee Dashboard') }}
+                    {{ $adminDashboard ? 'NIA Smart Dashboard' : ($departmentAdminDashboard ? 'Department Admin Dashboard' : ($receptionistDashboard ? 'Reception Desk Dashboard' : 'My Employee Dashboard')) }}
                 </h2>
                 <p class="text-sm text-gray-500 mt-1">
-                    {{ $adminDashboard ? 'Nepal Insurance Authority Appointment Management System' : 'Assigned appointments, schedules, forwarding, and daily decisions' }}
+                    {{ $adminDashboard ? 'Nepal Insurance Authority Appointment Management System' : ($departmentAdminDashboard ? 'Appointments, employees, and decisions for your department' : 'Assigned appointments, schedules, forwarding, and daily decisions') }}
                 </p>
             </div>
 
@@ -28,7 +28,7 @@
                 @can('view appointments')
                     <a href="{{ route('admin.appointments.index') }}"
                        class="px-5 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-medium shadow-lg hover:scale-105 transition">
-                        {{ $adminDashboard ? 'Manage Appointments' : ($receptionistDashboard ? 'Appointment Desk' : 'My Appointments') }}
+                        {{ $adminDashboard ? 'Manage Appointments' : ($departmentAdminDashboard ? 'Department Appointments' : ($receptionistDashboard ? 'Appointment Desk' : 'My Appointments')) }}
                     </a>
                 @endcan
 
@@ -45,6 +45,13 @@
                     <a href="{{ route('admin.departments.index') }}"
                        class="px-5 py-3 rounded-xl bg-gradient-to-r from-purple-500 to-pink-600 text-white font-medium shadow-lg hover:scale-105 transition">
                         Departments
+                    </a>
+                @endif
+
+                @if($departmentAdminDashboard)
+                    <a href="{{ route('admin.users.index') }}"
+                       class="px-5 py-3 rounded-xl bg-gradient-to-r from-purple-500 to-pink-600 text-white font-medium shadow-lg hover:scale-105 transition">
+                        Department Employees
                     </a>
                 @endif
 
@@ -107,23 +114,23 @@
             <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
 
                 <div class="bg-white/80 backdrop-blur-md shadow-xl rounded-2xl p-6">
-                    <p class="text-sm text-gray-500">{{ $employeeDashboard ? 'Assigned to My Desk' : 'This Month' }}</p>
+                    <p class="text-sm text-gray-500">{{ ! $adminDashboard ? 'Assigned to My Desk' : 'This Month' }}</p>
                     <h3 class="text-4xl font-bold mt-2 text-indigo-600">
-                        {{ $employeeDashboard ? $stats['assigned_total'] : $stats['month_total'] }}
+                        {{ ! $adminDashboard ? $stats['assigned_total'] : $stats['month_total'] }}
                     </h3>
                 </div>
 
                 <div class="bg-white/80 backdrop-blur-md shadow-xl rounded-2xl p-6">
-                    <p class="text-sm text-gray-500">{{ $employeeDashboard ? 'My Visitors' : 'Total Visitors' }}</p>
+                    <p class="text-sm text-gray-500">{{ ! $adminDashboard ? 'My Visitors' : 'Total Visitors' }}</p>
                     <h3 class="text-4xl font-bold mt-2 text-emerald-600">
                         {{ $stats['total_visitors'] }}
                     </h3>
                 </div>
 
                 <div class="bg-white/80 backdrop-blur-md shadow-xl rounded-2xl p-6">
-                    <p class="text-sm text-gray-500">{{ $employeeDashboard ? 'Pending Review' : 'Departments' }}</p>
+                    <p class="text-sm text-gray-500">{{ ! $adminDashboard ? 'Pending Review' : 'Departments' }}</p>
                     <h3 class="text-4xl font-bold mt-2 text-pink-600">
-                        {{ $employeeDashboard ? $stats['pending_total'] : $stats['total_departments'] }}
+                        {{ ! $adminDashboard ? $stats['pending_total'] : $stats['total_departments'] }}
                     </h3>
                 </div>
 
@@ -133,7 +140,7 @@
             <div class="bg-gradient-to-r from-indigo-600 to-blue-700 text-white rounded-3xl shadow-2xl p-6 mb-6">
                 <div class="flex items-center justify-between">
                     <h3 class="text-xl font-bold">
-                        {{ $adminDashboard ? 'Operational Insights' : 'My Work Summary' }}
+                        {{ $adminDashboard ? 'Operational Insights' : ($departmentAdminDashboard ? 'Department Work Summary' : 'My Work Summary') }}
                     </h3>
 
                     <span class="bg-white/20 px-3 py-1 rounded-full text-xs">
@@ -151,7 +158,7 @@
                     </div>
 
                     <div class="bg-white/10 rounded-xl p-4 backdrop-blur">
-                        <p class="text-sm opacity-80">{{ $adminDashboard ? 'Monthly Demand' : 'My Monthly Appointments' }}</p>
+                        <p class="text-sm opacity-80">{{ $adminDashboard ? 'Monthly Demand' : ($departmentAdminDashboard ? 'Department Monthly Appointments' : 'My Monthly Appointments') }}</p>
                         <h4 class="text-lg font-bold">
                             {{ $stats['month_total'] }} Appointments
                         </h4>
@@ -166,7 +173,7 @@
 
                 </div>
 
-                @if($adminDashboard || $receptionistDashboard)
+                @if($adminDashboard || $departmentAdminDashboard || $receptionistDashboard)
                     <div class="mt-4 rounded-xl bg-white/10 p-4 text-sm">
                         <span class="font-semibold">{{ $stats['unassigned_total'] }}</span>
                         pending appointment{{ $stats['unassigned_total'] === 1 ? '' : 's' }} still need officer assignment.
@@ -179,7 +186,7 @@
 
                 <div class="bg-gradient-to-r from-blue-600 to-indigo-600 p-5">
                     <h3 class="font-bold text-xl text-white">
-                        {{ $employeeDashboard ? 'My Assigned Appointments' : 'Recent Appointments' }}
+                        {{ ! $adminDashboard ? 'My Department / Assigned Appointments' : 'Recent Appointments' }}
                     </h3>
                 </div>
 

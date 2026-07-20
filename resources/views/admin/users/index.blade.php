@@ -8,15 +8,17 @@
                 Official Employees
             </h1>
 
-            <a href="{{ route('admin.users.create') }}"
-               class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
-                Add Employee
-            </a>
+            @if(auth()->user()->isAdmin())
+                <a href="{{ route('admin.users.create') }}"
+                   class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
+                    Add Employee
+                </a>
+            @endif
 
         </div>
 
         <div class="mb-5 rounded border border-blue-100 bg-blue-50 p-4 text-sm text-blue-900">
-            Access level controls system permissions. Position / designation is the employee's office title, such as Secretary, Section Officer, or Executive Director.
+            Super admin can manage all employees and passwords. Department admins can view employees from their own department only.
         </div>
 
         <div class="space-y-6">
@@ -38,7 +40,9 @@
                                     <th class="border-b p-3">Position / Designation</th>
                                     <th class="border-b p-3">Access Level</th>
                                     <th class="border-b p-3">Status</th>
-                                    <th class="border-b p-3">Actions</th>
+                                    @if(auth()->user()->isAdmin())
+                                        <th class="border-b p-3">Actions</th>
+                                    @endif
                                 </tr>
                             </thead>
 
@@ -61,7 +65,12 @@
                                         </td>
 
                                         <td class="p-3 text-gray-700">
-                                            {{ $user->roles->pluck('name')->map(fn ($role) => ucfirst($role))->join(', ') ?: 'Staff' }}
+                                            {{ $user->roles->pluck('name')->map(fn ($role) => match ($role) {
+                                                'admin' => 'Super Admin',
+                                                'department_admin' => 'Department Admin',
+                                                'receptionist' => 'Reception Desk',
+                                                default => 'Employee / Staff',
+                                            })->join(', ') ?: 'Employee / Staff' }}
                                         </td>
 
                                         <td class="p-3">
@@ -74,29 +83,31 @@
                                             </span>
                                         </td>
 
-                                        <td class="p-3">
-                                            <div class="flex items-center gap-3">
-                                                @can('edit users')
-                                                    <a href="{{ route('admin.users.edit', $user) }}" class="text-blue-600 hover:underline">
-                                                        Edit
-                                                    </a>
-                                                @endcan
+                                        @if(auth()->user()->isAdmin())
+                                            <td class="p-3">
+                                                <div class="flex items-center gap-3">
+                                                    @can('edit users')
+                                                        <a href="{{ route('admin.users.edit', $user) }}" class="text-blue-600 hover:underline">
+                                                            Edit
+                                                        </a>
+                                                    @endcan
 
-                                                @can('delete users')
-                                                    @unless(auth()->user()->is($user))
-                                                        <form method="POST"
-                                                              action="{{ route('admin.users.destroy', $user) }}"
-                                                              onsubmit="return confirm('Delete this employee? If they have appointment history, the account will be deactivated instead.');">
-                                                            @csrf
-                                                            @method('DELETE')
-                                                            <button type="submit" class="text-red-600 hover:underline">
-                                                                Delete
-                                                            </button>
-                                                        </form>
-                                                    @endunless
-                                                @endcan
-                                            </div>
-                                        </td>
+                                                    @can('delete users')
+                                                        @unless(auth()->user()->is($user))
+                                                            <form method="POST"
+                                                                  action="{{ route('admin.users.destroy', $user) }}"
+                                                                  onsubmit="return confirm('Delete this employee? If they have appointment history, the account will be deactivated instead.');">
+                                                                @csrf
+                                                                @method('DELETE')
+                                                                <button type="submit" class="text-red-600 hover:underline">
+                                                                    Delete
+                                                                </button>
+                                                            </form>
+                                                        @endunless
+                                                    @endcan
+                                                </div>
+                                            </td>
+                                        @endif
                                     </tr>
                                 @endforeach
                             </tbody>

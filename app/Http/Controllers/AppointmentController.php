@@ -165,14 +165,12 @@ class AppointmentController extends Controller
         $query = Appointment::with(['visitor', 'department', 'staff'])
             ->latest('appointment_date');
 
-        if ($user->isStaff() && ! $user->isAdmin() && ! $user->isReceptionist()) {
-            $query->where('user_id', $user->id);
-        }
+        $this->scopeAppointmentsForUser($query, $user);
 
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
-        if ($request->filled('department_id')) {
+        if ($request->filled('department_id') && ! $user->isDepartmentAdmin()) {
             $query->where('department_id', $request->department_id);
         }
         if ($request->filled('date')) {
@@ -189,7 +187,9 @@ class AppointmentController extends Controller
         }
 
         $appointments = $query->paginate(20)->withQueryString();
-        $departments = Department::active()->get();
+        $departments = Department::active()
+            ->when($user->isDepartmentAdmin(), fn ($query) => $query->where('id', $user->department_id))
+            ->get();
 
         return view('admin.appointments.index', compact('appointments', 'departments'));
     }
@@ -200,9 +200,7 @@ class AppointmentController extends Controller
 
         abort_unless($user->can('view appointments'), 403);
 
-        if ($user->isStaff() && ! $user->isAdmin() && ! $user->isReceptionist()) {
-            abort_unless($appointment->user_id === $user->id, 403);
-        }
+        $this->authorizeAppointmentVisible($appointment, $user);
 
         $appointment->load([
             'visitor',
@@ -218,6 +216,7 @@ class AppointmentController extends Controller
     public function assign(Appointment $appointment)
     {
         abort_unless(auth()->user()->can('edit appointments'), 403);
+        $this->authorizeAppointmentManagedByUser($appointment, auth()->user());
         $this->ensureAppointmentStatus($appointment, ['pending', 'rescheduled']);
 
         $appointment->load(['visitor', 'department']);
@@ -240,6 +239,7 @@ class AppointmentController extends Controller
     public function assignStore(Request $request, Appointment $appointment)
     {
         abort_unless(auth()->user()->can('edit appointments'), 403);
+        $this->authorizeAppointmentManagedByUser($appointment, $request->user());
         $this->ensureAppointmentStatus($appointment, ['pending', 'rescheduled']);
 
         $request->validate([
@@ -322,8 +322,17 @@ class AppointmentController extends Controller
         $this->ensureAppointmentStatus($appointment, ['pending', 'confirmed', 'rescheduled']);
 
         $appointment->load(['visitor', 'department', 'staff']);
-        $departments = Department::active()->orderBy('name')->get();
+        $departments = Department::active()
+            ->when(
+                auth()->user()->isDepartmentAdmin() || auth()->user()->isReceptionist(),
+                fn ($query) => $query->where('id', auth()->user()->department_id)
+            )
+            ->orderBy('name')
+            ->get();
         $selectedDepartmentId = request('department_id', old('department_id', $appointment->department_id));
+        if (auth()->user()->isDepartmentAdmin() || auth()->user()->isReceptionist()) {
+            $selectedDepartmentId = auth()->user()->department_id;
+        }
         $users = $this->forwardableUsers($appointment, $selectedDepartmentId)->get();
 
         return view('admin.appointments.forward', compact('appointment', 'departments', 'selectedDepartmentId', 'users'));
@@ -351,6 +360,10 @@ class AppointmentController extends Controller
             ],
             'remarks' => 'required|string|max:1000',
         ]);
+
+        if ($request->user()->isDepartmentAdmin() || $request->user()->isReceptionist()) {
+            abort_unless((int) $request->department_id === (int) $request->user()->department_id, 403);
+        }
 
         $appointment->load(['visitor', 'staff', 'department']);
         $previousOfficer = $appointment->staff;
@@ -489,6 +502,7 @@ class AppointmentController extends Controller
     public function confirm(Appointment $appointment)
     {
         abort_unless(auth()->user()->can('confirm appointments'), 403);
+        $this->authorizeAppointmentManagedByUser($appointment, auth()->user());
         $this->ensureAppointmentStatus($appointment, ['pending', 'rescheduled']);
 
         $appointment->confirm();
@@ -536,6 +550,7 @@ class AppointmentController extends Controller
     public function cancel(Request $request, Appointment $appointment)
     {
         abort_unless(auth()->user()->can('cancel appointments'), 403);
+        $this->authorizeAppointmentManagedByUser($appointment, $request->user());
         $this->ensureAppointmentStatus($appointment, ['pending', 'confirmed', 'rescheduled']);
         $request->validate(['reason' => 'nullable|string|max:255']);
 
@@ -555,6 +570,7 @@ class AppointmentController extends Controller
     public function markComplete(Appointment $appointment)
     {
         abort_unless(auth()->user()->can('mark complete appointments'), 403);
+        $this->authorizeAppointmentManagedByUser($appointment, auth()->user());
         $this->ensureAppointmentStatus($appointment, ['confirmed']);
         $appointment->markCompleted();
 
@@ -572,6 +588,7 @@ class AppointmentController extends Controller
     public function markNoShow(Appointment $appointment)
     {
         abort_unless(auth()->user()->can('mark no-show appointments'), 403);
+        $this->authorizeAppointmentManagedByUser($appointment, auth()->user());
         $this->ensureAppointmentStatus($appointment, ['confirmed']);
         $appointment->markNoShow();
 
@@ -806,6 +823,12 @@ class AppointmentController extends Controller
         $user = auth()->user();
         abort_unless($user->can('edit appointments') || $user->isStaff(), 403);
 
+        if ($user->isDepartmentAdmin() || $user->isReceptionist()) {
+            $this->authorizeAppointmentManagedByUser($appointment, $user);
+
+            return;
+        }
+
         if ($user->isStaff() && ! $user->isAdmin() && ! $user->isReceptionist()) {
             abort_unless($appointment->user_id === $user->id, 403);
         }
@@ -815,6 +838,12 @@ class AppointmentController extends Controller
     {
         $user = auth()->user();
         abort_unless($user->can('edit appointments') || $user->isStaff(), 403);
+
+        if ($user->isDepartmentAdmin() || $user->isReceptionist()) {
+            $this->authorizeAppointmentManagedByUser($appointment, $user);
+
+            return;
+        }
 
         if ($user->isStaff() && ! $user->isAdmin() && ! $user->isReceptionist()) {
             abort_unless($appointment->user_id === $user->id, 403);
@@ -829,6 +858,69 @@ class AppointmentController extends Controller
             ->where('department_id', $departmentId ?: $appointment->department_id)
             ->where('id', '!=', $appointment->user_id)
             ->orderBy('name');
+    }
+
+    private function scopeAppointmentsForUser($query, User $user): void
+    {
+        if ($user->isAdmin()) {
+            return;
+        }
+
+        if ($user->isDepartmentAdmin()) {
+            $query->where('department_id', $user->department_id);
+
+            return;
+        }
+
+        if ($user->isReceptionist() && $user->department_id) {
+            $query->where('department_id', $user->department_id);
+
+            return;
+        }
+
+        if ($user->isStaff()) {
+            $query->where('user_id', $user->id);
+
+            return;
+        }
+
+        $query->whereRaw('1 = 0');
+    }
+
+    private function authorizeAppointmentVisible(Appointment $appointment, User $user): void
+    {
+        if ($user->isAdmin()) {
+            return;
+        }
+
+        if ($user->isDepartmentAdmin() || $user->isReceptionist()) {
+            abort_unless((int) $appointment->department_id === (int) $user->department_id, 403);
+
+            return;
+        }
+
+        if ($user->isStaff()) {
+            abort_unless((int) $appointment->user_id === (int) $user->id, 403);
+
+            return;
+        }
+
+        abort(403);
+    }
+
+    private function authorizeAppointmentManagedByUser(Appointment $appointment, User $user): void
+    {
+        if ($user->isAdmin()) {
+            return;
+        }
+
+        if ($user->isDepartmentAdmin() || $user->isReceptionist()) {
+            abort_unless((int) $appointment->department_id === (int) $user->department_id, 403);
+
+            return;
+        }
+
+        abort(403);
     }
 
     private function recordActivity(

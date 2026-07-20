@@ -12,7 +12,7 @@ class ReportController extends Controller
     public function __construct()
     {
         $this->middleware(function ($request, $next) {
-            abort_unless($request->user()?->isAdmin(), 403);
+            abort_unless($request->user()?->isAdmin() || $request->user()?->isDepartmentAdmin(), 403);
 
             return $next($request);
         });
@@ -25,11 +25,15 @@ class ReportController extends Controller
         $query = Appointment::with(['visitor', 'department', 'staff'])
             ->latest('appointment_date');
 
+        if ($request->user()->isDepartmentAdmin()) {
+            $query->where('department_id', $request->user()->department_id);
+        }
+
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
 
-        if ($request->filled('department_id')) {
+        if ($request->filled('department_id') && $request->user()->isAdmin()) {
             $query->where('department_id', $request->department_id);
         }
 
@@ -52,7 +56,10 @@ class ReportController extends Controller
         ];
 
         $appointments = $query->paginate(25)->withQueryString();
-        $departments = Department::active()->orderBy('name')->get();
+        $departments = Department::active()
+            ->when($request->user()->isDepartmentAdmin(), fn ($query) => $query->where('id', $request->user()->department_id))
+            ->orderBy('name')
+            ->get();
 
         return view('admin.reports.index', compact('appointments', 'departments', 'summary'));
     }
