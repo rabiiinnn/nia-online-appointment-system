@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -147,23 +148,30 @@ class AppointmentController extends Controller
     public function track(Request $request)
     {
         $appointment = null;
+        $trackingErrors = collect();
 
-        if ($request->code) {
-            $validated = $request->validate([
+        if ($request->filled('code') && $request->filled('phone')) {
+            $validator = Validator::make($request->only(['code', 'phone']), [
                 'code' => 'required|string|max:20',
                 'phone' => ['required', 'string', 'regex:/^9[678]\d{8}$/'],
             ]);
 
-            $appointment = Appointment::with([
-                'visitor',
-                'department',
-            ])
-                ->where('appointment_code', $validated['code'])
-                ->whereHas('visitor', fn ($query) => $query->where('phone', $validated['phone']))
-                ->first();
+            if ($validator->passes()) {
+                $validated = $validator->validated();
+
+                $appointment = Appointment::with([
+                    'visitor',
+                    'department',
+                ])
+                    ->where('appointment_code', $validated['code'])
+                    ->whereHas('visitor', fn ($query) => $query->where('phone', $validated['phone']))
+                    ->first();
+            } else {
+                $trackingErrors = collect($validator->errors()->all());
+            }
         }
 
-        return view('appointments.track', compact('appointment'));
+        return view('appointments.track', compact('appointment', 'trackingErrors'));
     }
 
     // ── Admin / Receptionist ──────────────────────────────────────
@@ -994,7 +1002,10 @@ class AppointmentController extends Controller
 
     private function trackingUrl(Appointment $appointment): string
     {
-        return route('appointments.track', ['code' => $appointment->appointment_code]);
+        return route('appointments.track', [
+            'code' => $appointment->appointment_code,
+            'phone' => $appointment->visitor?->phone,
+        ]);
     }
 
     private function ensureAppointmentStatus(Appointment $appointment, array $allowedStatuses): void

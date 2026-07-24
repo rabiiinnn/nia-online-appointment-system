@@ -29,9 +29,13 @@
         </button>
     </form>
 
-    @if($errors->any())
+    @if(isset($trackingErrors) && $trackingErrors->isNotEmpty())
         <p style="color:red;">
-            {{ $errors->first() }}
+            {{ $trackingErrors->first() }}
+        </p>
+    @elseif(request('code') && ! request('phone'))
+        <p style="color:#92400e;background:#fffbeb;border:1px solid #fde68a;padding:12px;">
+            Please enter your phone number to verify and view this appointment status.
         </p>
     @endif
 
@@ -79,7 +83,7 @@
             </p>
         @endif
 
-    @elseif(request('code'))
+    @elseif(request('code') && request('phone'))
 
         <p style="color:red;">
             Appointment not found. Please check both appointment code and phone number.

@@ -93,6 +93,30 @@ it('rejects duplicate appointment slots', function () {
     $response->assertSessionHasErrors('appointment_time');
 });
 
+it('keeps tracking links public when phone number is not provided yet', function () {
+    Visitor::create([
+        'full_name' => 'Tracking Visitor',
+        'phone' => '9800007777',
+        'email' => 'tracking@example.com',
+    ]);
+
+    $visitor = Visitor::first();
+
+    $appointment = Appointment::create([
+        'visitor_id' => $visitor->id,
+        'department_id' => $this->department->id,
+        'appointment_date' => now()->next('Sunday')->toDateString(),
+        'appointment_time' => '09:30',
+        'purpose' => 'Track request',
+        'agenda' => 'Check status',
+        'status' => 'pending',
+    ]);
+
+    $this->get(route('appointments.track', ['code' => $appointment->appointment_code]))
+        ->assertOk()
+        ->assertSee('Please enter your phone number');
+});
+
 it('requires permission for walk-in registration', function () {
     $user = User::factory()->create();
 
