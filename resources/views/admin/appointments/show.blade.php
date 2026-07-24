@@ -28,6 +28,12 @@
                 </div>
             @endif
 
+            @if(session('warning'))
+                <div class="bg-yellow-50 border border-yellow-200 text-yellow-800 rounded-lg p-4">
+                    {{ session('warning') }}
+                </div>
+            @endif
+
             <section class="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
                 <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
                     <h3 class="font-semibold text-gray-900">Appointment Information</h3>
@@ -92,11 +98,50 @@
                 </div>
             </section>
 
+            @php
+                $canWorkOnAppointment = auth()->user()->can('edit appointments') || (auth()->user()->isStaff() && (int) $appointment->user_id === (int) auth()->id());
+                $canDecideAppointment = auth()->user()->can('confirm appointments') || (auth()->user()->isStaff() && (int) $appointment->user_id === (int) auth()->id());
+                $canCancelAppointment = auth()->user()->can('cancel appointments') || (auth()->user()->isStaff() && (int) $appointment->user_id === (int) auth()->id());
+            @endphp
+
+            @if($canDecideAppointment && in_array($appointment->status, ['pending', 'rescheduled']))
+                <section class="bg-white rounded-xl border border-gray-100 shadow-sm p-6">
+                    <h3 class="font-semibold text-gray-900">Employee Decision</h3>
+                    <p class="mt-1 text-sm text-gray-500">Add remarks so admin, department head, and the timeline can understand your decision.</p>
+
+                    <div class="mt-5 grid gap-4 lg:grid-cols-2">
+                        <form method="POST" action="{{ route('admin.appointments.confirm', $appointment) }}" class="rounded-xl border border-green-100 bg-green-50 p-4">
+                            @csrf
+                            <label for="confirm_remarks" class="block text-sm font-medium text-green-900">Approval remarks</label>
+                            <textarea id="confirm_remarks" name="remarks" rows="3"
+                                      class="mt-2 w-full rounded-lg border-green-200 text-sm focus:border-green-500 focus:ring-green-500"
+                                      placeholder="Example: Visitor can be received at the scheduled time.">{{ old('remarks') }}</textarea>
+                            <button class="mt-3 px-4 py-2 rounded-lg bg-green-600 text-white text-sm font-medium hover:bg-green-700">
+                                OK / Confirm Appointment
+                            </button>
+                        </form>
+
+                        @if($canCancelAppointment)
+                            <form method="POST" action="{{ route('admin.appointments.cancel', $appointment) }}" class="rounded-xl border border-red-100 bg-red-50 p-4" onsubmit="return confirm('Cancel this appointment?')">
+                                @csrf
+                                <label for="cancel_reason" class="block text-sm font-medium text-red-900">Cancel / reject remarks <span class="text-red-600">*</span></label>
+                                <textarea id="cancel_reason" name="reason" rows="3" required
+                                          class="mt-2 w-full rounded-lg border-red-200 text-sm focus:border-red-500 focus:ring-red-500"
+                                          placeholder="Reason, unavailable time, or instruction for the visitor/admin.">{{ old('reason') }}</textarea>
+                                <button class="mt-3 px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700">
+                                    Reject / Cancel Appointment
+                                </button>
+                            </form>
+                        @endif
+                    </div>
+                </section>
+            @endif
+
             <section class="bg-white rounded-xl border border-gray-100 shadow-sm p-6">
                 <h3 class="font-semibold text-gray-900 mb-4">Actions</h3>
                 <div class="flex flex-wrap gap-3">
                     @if(in_array($appointment->status, ['pending', 'confirmed', 'rescheduled']) && $appointment->user_id)
-                        @if(auth()->user()->can('edit appointments') || (auth()->user()->isStaff() && $appointment->user_id === auth()->id()))
+                        @if($canWorkOnAppointment)
                             <a href="{{ route('admin.appointments.forward', $appointment) }}"
                                class="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700">
                                 Forward
@@ -105,7 +150,7 @@
                     @endif
 
                     @if(in_array($appointment->status, ['pending', 'confirmed', 'rescheduled']))
-                        @if(auth()->user()->can('edit appointments') || (auth()->user()->isStaff() && $appointment->user_id === auth()->id()))
+                        @if($canWorkOnAppointment)
                             <a href="{{ route('admin.appointments.reschedule', $appointment) }}"
                                class="px-4 py-2 rounded-lg bg-amber-600 text-white text-sm font-medium hover:bg-amber-700">
                                 Reschedule
@@ -124,6 +169,7 @@
                         @can('confirm appointments')
                             <form method="POST" action="{{ route('admin.appointments.confirm', $appointment) }}">
                                 @csrf
+                                <input type="hidden" name="remarks" value="Confirmed from appointment action panel.">
                                 <button class="px-4 py-2 rounded-lg bg-green-600 text-white text-sm font-medium hover:bg-green-700">
                                     Confirm
                                 </button>
@@ -135,7 +181,7 @@
                         @can('cancel appointments')
                             <form method="POST" action="{{ route('admin.appointments.cancel', $appointment) }}" class="flex gap-2">
                                 @csrf
-                                <input type="text" name="reason" placeholder="Cancellation reason"
+                                <input type="text" name="reason" placeholder="Cancellation reason" required
                                        class="rounded-lg border-gray-300 text-sm">
                                 <button class="px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700">
                                     Cancel

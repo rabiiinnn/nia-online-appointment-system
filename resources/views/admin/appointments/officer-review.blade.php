@@ -61,18 +61,26 @@
                     <p class="mt-1 text-gray-900">{{ $appointment->agenda ?? 'N/A' }}</p>
                 </div>
 
-                <div class="flex flex-col sm:flex-row gap-3 border-t pt-6">
-                    <form method="POST" action="{{ $approveUrl }}">
+                <div class="grid gap-4 border-t pt-6 md:grid-cols-2">
+                    <form method="POST" action="{{ $approveUrl }}" class="rounded-xl border border-green-100 bg-green-50 p-4">
                         @csrf
-                        <button type="submit" class="w-full sm:w-auto px-5 py-3 rounded-lg bg-green-600 text-white font-semibold hover:bg-green-700">
-                            Approve Appointment
+                        <label for="approve_remarks" class="block text-sm font-medium text-green-900">Approval remarks</label>
+                        <textarea id="approve_remarks" name="remarks" rows="3"
+                                  class="mt-2 w-full rounded-lg border-green-200 text-sm focus:border-green-500 focus:ring-green-500"
+                                  placeholder="Optional note for the official record"></textarea>
+                        <button type="submit" class="mt-3 w-full px-5 py-3 rounded-lg bg-green-600 text-white font-semibold hover:bg-green-700">
+                            Approve / OK Appointment
                         </button>
                     </form>
 
-                    <form method="POST" action="{{ $rejectUrl }}" onsubmit="return confirm('Reject this appointment?')">
+                    <form method="POST" action="{{ $rejectUrl }}" class="rounded-xl border border-red-100 bg-red-50 p-4" onsubmit="return confirm('Reject this appointment?')">
                         @csrf
-                        <button type="submit" class="w-full sm:w-auto px-5 py-3 rounded-lg bg-red-600 text-white font-semibold hover:bg-red-700">
-                            Reject Appointment
+                        <label for="reject_remarks" class="block text-sm font-medium text-red-900">Rejection remarks <span class="text-red-600">*</span></label>
+                        <textarea id="reject_remarks" name="remarks" rows="3" required
+                                  class="mt-2 w-full rounded-lg border-red-200 text-sm focus:border-red-500 focus:ring-red-500"
+                                  placeholder="Reason or instruction for admin/visitor"></textarea>
+                        <button type="submit" class="mt-3 w-full px-5 py-3 rounded-lg bg-red-600 text-white font-semibold hover:bg-red-700">
+                            Reject / Cancel Appointment
                         </button>
                     </form>
                 </div>

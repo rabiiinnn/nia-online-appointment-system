@@ -43,6 +43,12 @@
                 <td style="padding: 8px; background: #f3f4f6; font-weight: bold;">Agenda</td>
                 <td style="padding: 8px; border-bottom: 1px solid #e5e7eb;">{{ $appointment->agenda ?? 'N/A' }}</td>
             </tr>
+            @if(! empty($remarks))
+                <tr>
+                    <td style="padding: 8px; background: #f3f4f6; font-weight: bold;">Assignment Remarks</td>
+                    <td style="padding: 8px; border-bottom: 1px solid #e5e7eb;">{{ $remarks }}</td>
+                </tr>
+            @endif
         </table>
 
         <p>

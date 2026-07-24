@@ -60,6 +60,23 @@
 
             </div>
 
+            @if(! $adminDashboard && $stats['pending_total'] > 0)
+                <div class="mb-6 rounded-xl border border-yellow-200 bg-yellow-50 px-5 py-4 text-yellow-900 shadow-sm">
+                    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                            <p class="font-semibold">Pending appointment review</p>
+                            <p class="text-sm">
+                                {{ $stats['pending_total'] }} appointment{{ $stats['pending_total'] === 1 ? '' : 's' }} need your review. Open the appointment, add remarks, then confirm, reject, forward, or reschedule.
+                            </p>
+                        </div>
+                        <a href="{{ route('admin.appointments.index', ['status' => 'pending']) }}"
+                           class="inline-flex items-center justify-center rounded-lg bg-yellow-600 px-4 py-2 text-sm font-medium text-white hover:bg-yellow-700">
+                            Review Now
+                        </a>
+                    </div>
+                </div>
+            @endif
+
             {{-- KPI Cards --}}
             <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
 
@@ -254,7 +271,7 @@
 
                                 <td class="p-4">
                                     <a href="{{ route('admin.appointments.show', $appointment) }}" class="text-sm text-blue-600 hover:underline">
-                                        View
+                                        {{ ! $adminDashboard && in_array($appointment->status, ['pending', 'rescheduled']) ? 'Review' : 'View' }}
                                     </a>
                                 </td>
 
@@ -386,7 +403,7 @@
 
                                     <td class="p-4">
                                         <a href="{{ route('admin.appointments.show', $appointment) }}" class="text-sm text-blue-600 hover:underline">
-                                            View
+                                            {{ in_array($appointment->status, ['pending', 'rescheduled']) ? 'Review' : 'View' }}
                                         </a>
                                     </td>
 

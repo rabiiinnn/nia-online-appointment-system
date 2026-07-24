@@ -58,6 +58,18 @@
                         </div>
                     @endif
 
+                    <label class="block text-sm font-medium text-gray-700 mb-2">
+                        Remarks for Employee
+                    </label>
+
+                    <textarea
+                        name="remarks"
+                        rows="4"
+                        class="w-full border rounded-lg px-3 py-2 mb-4"
+                        placeholder="Example: Please review this request and confirm only if the agenda fits your schedule."
+                    >{{ old('remarks') }}</textarea>
+                    @error('remarks') <p class="text-sm text-red-600 mb-4">{{ $message }}</p> @enderror
+
                     <button
                         type="submit"
                         class="bg-blue-600 text-white px-4 py-2 rounded-lg"

@@ -17,13 +17,13 @@
             <x-input-label for="password" :value="__('Password')" />
 
             <div class="relative mt-1">
-                <x-text-input id="password" class="block w-full pr-14"
+                <x-text-input id="password" class="block w-full pr-12"
                                 x-bind:type="showPassword ? 'text' : 'password'"
                                 name="password"
                                 required autocomplete="current-password" />
 
                 <button type="button"
-                        class="absolute inset-y-0 right-0 flex items-center px-3 text-gray-500 hover:text-gray-700 focus:outline-none"
+                        class="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         @click="showPassword = ! showPassword"
                         :aria-label="showPassword ? 'Hide password' : 'Show password'">
                     <svg x-show="!showPassword" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">

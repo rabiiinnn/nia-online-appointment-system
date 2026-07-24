@@ -295,6 +295,7 @@ class AppointmentController extends Controller
                     }
                 },
             ],
+            'remarks' => ['nullable', 'string', 'max:1000'],
         ]);
 
         $appointment->load(['visitor', 'department']);
@@ -310,9 +311,13 @@ class AppointmentController extends Controller
             $appointment,
             'assigned',
             'Officer assigned',
-            "Assigned to {$officer->name}.",
+            trim("Assigned to {$officer->name}.".($request->filled('remarks') ? "\n\nRemarks: {$request->remarks}" : '')),
             $request->user(),
-            ['officer_id' => $officer->id, 'officer_email' => $officer->email]
+            [
+                'officer_id' => $officer->id,
+                'officer_email' => $officer->email,
+                'remarks' => $request->remarks,
+            ]
         );
 
         $reviewUrl = URL::temporarySignedRoute(
@@ -326,7 +331,12 @@ class AppointmentController extends Controller
 
         $emailSent = $this->sendMailSafely(
             'emails.appointment-assigned',
-            compact('appointment', 'officer', 'reviewUrl'),
+            [
+                'appointment' => $appointment,
+                'officer' => $officer,
+                'reviewUrl' => $reviewUrl,
+                'remarks' => $request->remarks,
+            ],
             function ($message) use ($officer, $appointment) {
                 $message->to($officer->email)
                     ->subject("[NIA] Appointment Review Required - {$appointment->appointment_code}");
@@ -564,11 +574,14 @@ class AppointmentController extends Controller
             );
     }
 
-    public function confirm(Appointment $appointment)
+    public function confirm(Request $request, Appointment $appointment)
     {
-        abort_unless(auth()->user()->can('confirm appointments'), 403);
-        $this->authorizeAppointmentManagedByUser($appointment, auth()->user());
+        $this->authorizeAppointmentDecision($appointment, $request->user(), 'confirm appointments');
         $this->ensureAppointmentStatus($appointment, ['pending', 'rescheduled']);
+
+        $validated = $request->validate([
+            'remarks' => ['nullable', 'string', 'max:1000'],
+        ]);
 
         $appointment->confirm();
 
@@ -576,8 +589,8 @@ class AppointmentController extends Controller
             $appointment,
             'confirmed',
             'Appointment confirmed',
-            'Appointment was confirmed by administration.',
-            auth()->user()
+            $validated['remarks'] ?? 'Appointment was confirmed.',
+            $request->user()
         );
 
         if ($appointment->visitor && $appointment->visitor->email) {
@@ -614,18 +627,17 @@ class AppointmentController extends Controller
 
     public function cancel(Request $request, Appointment $appointment)
     {
-        abort_unless(auth()->user()->can('cancel appointments'), 403);
-        $this->authorizeAppointmentManagedByUser($appointment, $request->user());
+        $this->authorizeAppointmentDecision($appointment, $request->user(), 'cancel appointments');
         $this->ensureAppointmentStatus($appointment, ['pending', 'confirmed', 'rescheduled']);
-        $request->validate(['reason' => 'nullable|string|max:255']);
+        $validated = $request->validate(['reason' => 'required|string|max:1000']);
 
-        $appointment->cancel($request->reason ?? '');
+        $appointment->cancel($validated['reason']);
 
         $this->recordActivity(
             $appointment,
             'cancelled',
             'Appointment cancelled',
-            $request->reason ?: 'Appointment was cancelled by administration.',
+            $validated['reason'],
             $request->user()
         );
 
@@ -634,7 +646,7 @@ class AppointmentController extends Controller
                 $appointment,
                 'emails.appointment-cancelled',
                 "[NIA] Appointment Cancelled - {$appointment->appointment_code}",
-                ['reason' => $request->reason ?? 'Appointment cancelled by administration.']
+                ['reason' => $validated['reason']]
             );
 
             if (! $emailSent) {
@@ -803,6 +815,10 @@ class AppointmentController extends Controller
     {
         $this->ensureValidOfficerToken($request, $appointment);
 
+        $validated = $request->validate([
+            'remarks' => ['nullable', 'string', 'max:1000'],
+        ]);
+
         $appointment->load(['visitor', 'department']);
 
         $appointment->update([
@@ -816,7 +832,7 @@ class AppointmentController extends Controller
             $appointment,
             'approved',
             'Officer approved appointment',
-            'Assigned officer approved the appointment through the secure review link.',
+            $validated['remarks'] ?? 'Assigned officer approved the appointment through the secure review link.',
             null
         );
 
@@ -838,12 +854,16 @@ class AppointmentController extends Controller
     {
         $this->ensureValidOfficerToken($request, $appointment);
 
+        $validated = $request->validate([
+            'remarks' => ['required', 'string', 'max:1000'],
+        ]);
+
         $appointment->load(['visitor', 'department']);
 
         $appointment->update([
             'status' => 'cancelled',
             'cancelled_at' => now(),
-            'cancellation_reason' => 'Rejected by assigned officer',
+            'cancellation_reason' => $validated['remarks'],
             'officer_reviewed_at' => now(),
             'approval_token' => null,
         ]);
@@ -852,7 +872,7 @@ class AppointmentController extends Controller
             $appointment,
             'rejected',
             'Officer rejected appointment',
-            'Assigned officer rejected the appointment through the secure review link.',
+            $validated['remarks'],
             null
         );
 
@@ -1085,6 +1105,21 @@ class AppointmentController extends Controller
         if ($user->isDepartmentAdmin() || $user->isReceptionist()) {
             abort_unless((int) $appointment->department_id === (int) $user->department_id, 403);
 
+            return;
+        }
+
+        abort(403);
+    }
+
+    private function authorizeAppointmentDecision(Appointment $appointment, User $user, string $permission): void
+    {
+        if ($user->can($permission)) {
+            $this->authorizeAppointmentManagedByUser($appointment, $user);
+
+            return;
+        }
+
+        if ($user->isStaff() && (int) $appointment->user_id === (int) $user->id) {
             return;
         }
 

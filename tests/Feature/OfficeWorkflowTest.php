@@ -83,6 +83,49 @@ it('allows staff to verify only appointments visible to them', function () {
         ->assertForbidden();
 });
 
+it('allows assigned staff to confirm their own appointment with remarks', function () {
+    [$ownDepartment] = createDepartments();
+
+    $staff = User::factory()->create([
+        'department_id' => $ownDepartment->id,
+        'email_verified_at' => now(),
+    ]);
+    $staff->assignRole('staff');
+
+    $appointment = createAppointment($ownDepartment, 'Assigned Visitor', '9800005555', $staff);
+
+    $this->actingAs($staff)->post(route('admin.appointments.confirm', $appointment), [
+        'remarks' => 'Reviewed agenda and time is acceptable.',
+    ])->assertSessionHas('success');
+
+    $appointment->refresh();
+
+    expect($appointment->status)->toBe('confirmed')
+        ->and($appointment->activities()->where('action', 'confirmed')->where('description', 'Reviewed agenda and time is acceptable.')->exists())->toBeTrue();
+});
+
+it('prevents staff from confirming appointments assigned to another employee', function () {
+    [$ownDepartment] = createDepartments();
+
+    $staff = User::factory()->create([
+        'department_id' => $ownDepartment->id,
+        'email_verified_at' => now(),
+    ]);
+    $staff->assignRole('staff');
+
+    $otherStaff = User::factory()->create([
+        'department_id' => $ownDepartment->id,
+        'email_verified_at' => now(),
+    ]);
+    $otherStaff->assignRole('staff');
+
+    $appointment = createAppointment($ownDepartment, 'Other Assigned Visitor', '9800006666', $otherStaff);
+
+    $this->actingAs($staff)->post(route('admin.appointments.confirm', $appointment), [
+        'remarks' => 'Trying to confirm another employee appointment.',
+    ])->assertForbidden();
+});
+
 it('records timeline activity for internal requests', function () {
     [$requesterDepartment, $targetDepartment] = createDepartments();
 
