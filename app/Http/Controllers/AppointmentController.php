@@ -1056,13 +1056,21 @@ class AppointmentController extends Controller
         ?User $actor = null,
         array $metadata = []
     ): void {
-        $appointment->activities()->create([
-            'actor_id' => $actor?->id,
-            'action' => $action,
-            'title' => $title,
-            'description' => $description,
-            'metadata' => $metadata ?: null,
-        ]);
+        try {
+            $appointment->activities()->create([
+                'actor_id' => $actor?->id,
+                'action' => $action,
+                'title' => $title,
+                'description' => $description,
+                'metadata' => $metadata ?: null,
+            ]);
+        } catch (Throwable $exception) {
+            Log::warning('Appointment activity could not be recorded.', [
+                'appointment_id' => $appointment->id,
+                'action' => $action,
+                'message' => $exception->getMessage(),
+            ]);
+        }
     }
 
     private function ensureDateIsOpen(string $date): void
