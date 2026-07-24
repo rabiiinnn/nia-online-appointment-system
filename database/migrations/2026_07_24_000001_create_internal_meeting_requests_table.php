@@ -8,6 +8,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasTable('internal_meeting_requests')) {
+            return;
+        }
+
         Schema::create('internal_meeting_requests', function (Blueprint $table) {
             $table->id();
             $table->foreignId('requester_id')->constrained('users')->cascadeOnDelete();

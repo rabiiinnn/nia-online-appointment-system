@@ -8,6 +8,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasTable('internal_meeting_request_activities')) {
+            return;
+        }
+
         Schema::create('internal_meeting_request_activities', function (Blueprint $table) {
             $table->id();
             $table->foreignId('internal_meeting_request_id')
