@@ -119,32 +119,18 @@ class AppointmentController extends Controller
         });
 
         $appointment->load(['visitor', 'department']);
-        $emailSent = $this->sendVisitorMail(
+        $this->sendVisitorMailAfterResponse(
             $appointment,
             'emails.appointment-requested',
             "[NIA] Appointment Request Received - {$appointment->appointment_code}",
-            ['trackingUrl' => $this->trackingUrl($appointment)]
+            ['trackingUrl' => $this->trackingUrl($appointment)],
+            'Visitor request email failed',
+            'The appointment was saved, but the request received email could not be sent.'
         );
-
-        if (! $emailSent) {
-            $this->recordActivity(
-                $appointment,
-                'email_failed',
-                'Visitor request email failed',
-                'The appointment was saved, but the request received email could not be sent.',
-                null,
-                ['visitor_email' => $appointment->visitor->email]
-            );
-        }
 
         return redirect()
             ->route('appointments.confirmation', $appointment->appointment_code)
-            ->with(
-                $emailSent ? 'success' : 'warning',
-                $emailSent
-                    ? 'Appointment request submitted. A confirmation email has been sent.'
-                    : 'Appointment request submitted, but email could not be sent. Please save your appointment code.'
-            );
+            ->with('success', 'Appointment request submitted. Please save your appointment code. Email notification will be sent shortly.');
     }
 
     /** Show confirmation page */
@@ -927,6 +913,63 @@ class AppointmentController extends Controller
                     ->subject($subject);
             }
         );
+    }
+
+    private function sendVisitorMailAfterResponse(
+        Appointment $appointment,
+        string $view,
+        string $subject,
+        array $data = [],
+        ?string $failureTitle = null,
+        ?string $failureDescription = null
+    ): void {
+        if (! $appointment->visitor?->email) {
+            return;
+        }
+
+        $appointmentId = $appointment->id;
+
+        dispatch(function () use ($appointmentId, $view, $subject, $data, $failureTitle, $failureDescription) {
+            $appointment = Appointment::with(['visitor', 'department'])->find($appointmentId);
+
+            if (! $appointment?->visitor?->email) {
+                return;
+            }
+
+            try {
+                Mail::send(
+                    $view,
+                    ['appointment' => $appointment, ...$data],
+                    function ($message) use ($appointment, $subject) {
+                        $message->to($appointment->visitor->email)
+                            ->subject($subject);
+                    }
+                );
+            } catch (Throwable $exception) {
+                Log::error('Appointment email could not be sent after response.', [
+                    'appointment_id' => $appointment->id,
+                    'view' => $view,
+                    'message' => $exception->getMessage(),
+                ]);
+
+                if ($failureTitle) {
+                    try {
+                        $appointment->activities()->create([
+                            'actor_id' => null,
+                            'action' => 'email_failed',
+                            'title' => $failureTitle,
+                            'description' => $failureDescription,
+                            'metadata' => ['visitor_email' => $appointment->visitor->email],
+                        ]);
+                    } catch (Throwable $activityException) {
+                        Log::warning('Appointment email failure activity could not be recorded.', [
+                            'appointment_id' => $appointment->id,
+                            'message' => $activityException->getMessage(),
+                        ]);
+                    }
+                }
+            }
+        })->afterResponse();
     }
 
     private function trackingUrl(Appointment $appointment): string
