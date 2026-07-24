@@ -231,12 +231,15 @@ const slotGrid    = document.getElementById('slot-grid');
 const slotLoading = document.getElementById('slot-loading');
 const slotError   = document.getElementById('slot-error');
 const timeInput   = document.getElementById('appointment_time');
+const shouldRestoreOldTime = @json(! $errors->has('appointment_time'));
+let latestSlotRequestId = 0;
 
 function loadSlots() {
     const dept = deptSelect.value;
     const date = dateInput.value;
     if (!dept || !date) return;
 
+    const requestId = ++latestSlotRequestId;
     slotSection.style.display = 'block';
     slotLoading.classList.remove('hidden');
     slotGrid.innerHTML = '';
@@ -248,7 +251,10 @@ function loadSlots() {
     })
     .then(r => r.json())
     .then(data => {
+        if (requestId !== latestSlotRequestId) return;
+
         slotLoading.classList.add('hidden');
+        slotGrid.innerHTML = '';
 
         if (data.message) {
             slotError.textContent = data.message;
@@ -280,12 +286,14 @@ function loadSlots() {
 
         // Re-select old value if any
         const oldTime = '{{ old("appointment_time") }}';
-        if (oldTime) {
+        if (shouldRestoreOldTime && oldTime) {
             const oldBtn = slotGrid.querySelector(`[data-time="${oldTime}"]`);
             if (oldBtn && !oldBtn.disabled) selectSlot(oldBtn, oldTime);
         }
     })
     .catch(() => {
+        if (requestId !== latestSlotRequestId) return;
+
         slotLoading.classList.add('hidden');
         slotError.textContent = 'Failed to load slots. Please try again.';
         slotError.classList.remove('hidden');
@@ -306,14 +314,6 @@ dateInput.addEventListener('change', loadSlots);
 
 // Trigger if old values exist
 if (deptSelect.value && dateInput.value) loadSlots();
-
-@if($errors->has('appointment_time'))
-window.addEventListener('load', function () {
-    if (deptSelect.value && dateInput.value) {
-        loadSlots();
-    }
-});
-@endif
 </script>
 
 </body>
