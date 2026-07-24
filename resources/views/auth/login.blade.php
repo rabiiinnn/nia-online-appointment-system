@@ -13,13 +13,21 @@
         </div>
 
         <!-- Password -->
-        <div class="mt-4">
+        <div class="mt-4" x-data="{ showPassword: false }">
             <x-input-label for="password" :value="__('Password')" />
 
-            <x-text-input id="password" class="block mt-1 w-full"
-                            type="password"
-                            name="password"
-                            required autocomplete="current-password" />
+            <div class="relative mt-1">
+                <x-text-input id="password" class="block w-full pr-14"
+                                x-bind:type="showPassword ? 'text' : 'password'"
+                                name="password"
+                                required autocomplete="current-password" />
+
+                <button type="button"
+                        class="absolute inset-y-0 right-0 px-3 text-sm font-medium text-gray-500 hover:text-gray-700 focus:outline-none"
+                        @click="showPassword = ! showPassword"
+                        x-text="showPassword ? 'Hide' : 'View'">
+                </button>
+            </div>
 
             <x-input-error :messages="$errors->get('password')" class="mt-2" />
         </div>
