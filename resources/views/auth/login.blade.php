@@ -23,9 +23,20 @@
                                 required autocomplete="current-password" />
 
                 <button type="button"
-                        class="absolute inset-y-0 right-0 px-3 text-sm font-medium text-gray-500 hover:text-gray-700 focus:outline-none"
+                        class="absolute inset-y-0 right-0 flex items-center px-3 text-gray-500 hover:text-gray-700 focus:outline-none"
                         @click="showPassword = ! showPassword"
-                        x-text="showPassword ? 'Hide' : 'View'">
+                        :aria-label="showPassword ? 'Hide password' : 'Show password'">
+                    <svg x-show="!showPassword" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12 18 18.75 12 18.75 2.25 12 2.25 12z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 15.25A3.25 3.25 0 1 0 12 8.75a3.25 3.25 0 0 0 0 6.5z" />
+                    </svg>
+
+                    <svg x-show="showPassword" x-cloak xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3.75 20.25 20.25" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M10.58 10.58a2 2 0 0 0 2.84 2.84" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M7.16 7.16C4.06 8.96 2.25 12 2.25 12s3.75 6.75 9.75 6.75c1.76 0 3.33-.58 4.67-1.39" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M14.11 5.53C18.78 6.67 21.75 12 21.75 12s-.9 1.62-2.53 3.25" />
+                    </svg>
                 </button>
             </div>
 

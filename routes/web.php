@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\InternalMeetingRequestController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 
@@ -33,6 +34,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
+    Route::prefix('internal-requests')->name('internal-requests.')->group(function () {
+        Route::get('/', [InternalMeetingRequestController::class, 'index'])->name('index');
+        Route::get('/create', [InternalMeetingRequestController::class, 'create'])->name('create');
+        Route::post('/', [InternalMeetingRequestController::class, 'store'])->name('store');
+        Route::get('/{internalRequest}', [InternalMeetingRequestController::class, 'show'])->name('show');
+        Route::post('/{internalRequest}/status', [InternalMeetingRequestController::class, 'updateStatus'])->name('status');
+        Route::post('/{internalRequest}/forward', [InternalMeetingRequestController::class, 'forward'])->name('forward');
+        Route::post('/{internalRequest}/reschedule', [InternalMeetingRequestController::class, 'reschedule'])->name('reschedule');
+    });
+
     // ── Admin / Receptionist Panel ────────────────────────────────
     Route::prefix('admin')->name('admin.')->group(function () {
 
@@ -46,6 +57,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         // Appointments management
         Route::prefix('appointments')->name('appointments.')->group(function () {
             Route::get('/', [AppointmentController::class, 'index'])->name('index');
+            Route::get('/verify', [AppointmentController::class, 'verify'])->name('verify');
             Route::get('/walkin/new', [AppointmentController::class, 'walkin'])->name('walkin');
             Route::post('/walkin/new', [AppointmentController::class, 'walkinStore'])->name('walkin.store');
             Route::get('/{appointment}', [AppointmentController::class, 'show'])->name('show');

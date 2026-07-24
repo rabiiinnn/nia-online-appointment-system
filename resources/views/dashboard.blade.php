@@ -32,14 +32,17 @@
                     </a>
                 @endcan
 
-                @if($adminDashboard || $receptionistDashboard)
-                    @can('create appointments')
-                        <a href="{{ route('admin.appointments.walkin') }}"
-                           class="px-5 py-3 rounded-xl bg-gradient-to-r from-green-500 to-emerald-600 text-white font-medium shadow-lg hover:scale-105 transition">
-                            Register Walk-in
-                        </a>
-                    @endcan
-                @endif
+                <a href="{{ route('internal-requests.create') }}"
+                   class="px-5 py-3 rounded-xl bg-gradient-to-r from-green-500 to-emerald-600 text-white font-medium shadow-lg hover:scale-105 transition">
+                    New Internal Request
+                </a>
+
+                @can('view appointments')
+                    <a href="{{ route('admin.appointments.verify') }}"
+                       class="px-5 py-3 rounded-xl bg-white text-blue-700 font-medium shadow-lg ring-1 ring-blue-100 hover:bg-blue-50 transition">
+                        Verify QR / Code
+                    </a>
+                @endcan
 
                 @if($adminDashboard)
                     <a href="{{ route('admin.departments.index') }}"

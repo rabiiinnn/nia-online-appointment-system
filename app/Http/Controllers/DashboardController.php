@@ -73,6 +73,7 @@ class DashboardController extends Controller
             ->get();
 
         $departmentStats = Department::active()
+            ->when(! $adminDashboard && $user->department_id, fn ($query) => $query->where('id', $user->department_id))
             ->withCount(['appointments as today_count' => fn ($q) => $q->today()])
             ->withCount(['appointments as month_count' => fn ($q) => $q->whereMonth('appointment_date', now()->month)])
             ->orderByDesc('month_count')

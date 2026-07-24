@@ -31,9 +31,18 @@
                 <div x-data="{ showPassword: false }" class="relative">
                     <input :type="showPassword ? 'text' : 'password'" name="password" class="w-full border rounded p-2 pr-12" placeholder="Leave blank to keep current password">
                     <button type="button"
-                            class="absolute inset-y-0 right-0 px-3 text-sm text-gray-500"
+                            class="absolute inset-y-0 right-0 flex items-center px-3 text-gray-500 hover:text-gray-700 focus:outline-none"
                             @click="showPassword = ! showPassword"
-                            x-text="showPassword ? 'Hide' : 'View'">
+                            :aria-label="showPassword ? 'Hide password' : 'Show password'">
+                        <svg x-show="!showPassword" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12s-3.75 6.75-9.75 6.75S2.25 12 2.25 12Z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                        </svg>
+                        <svg x-show="showPassword" x-cloak class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 3l18 18" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 5.4A10.3 10.3 0 0 1 12 5.25c6 0 9.75 6.75 9.75 6.75a16.1 16.1 0 0 1-2.35 3.25M6.2 6.2A16.1 16.1 0 0 0 2.25 12S6 18.75 12 18.75c1.05 0 2.03-.2 2.94-.55" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9.88 9.88a3 3 0 0 0 4.24 4.24" />
+                        </svg>
                     </button>
                 </div>
                 <p class="text-sm text-gray-500 mt-1">Use this when an employee forgets their password. Leave blank if no password change is needed.</p>

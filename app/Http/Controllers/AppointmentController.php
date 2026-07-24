@@ -118,7 +118,33 @@ class AppointmentController extends Controller
             );
         });
 
-        return redirect()->route('appointments.confirmation', $appointment->appointment_code);
+        $appointment->load(['visitor', 'department']);
+        $emailSent = $this->sendVisitorMail(
+            $appointment,
+            'emails.appointment-requested',
+            "[NIA] Appointment Request Received - {$appointment->appointment_code}",
+            ['trackingUrl' => $this->trackingUrl($appointment)]
+        );
+
+        if (! $emailSent) {
+            $this->recordActivity(
+                $appointment,
+                'email_failed',
+                'Visitor request email failed',
+                'The appointment was saved, but the request received email could not be sent.',
+                null,
+                ['visitor_email' => $appointment->visitor->email]
+            );
+        }
+
+        return redirect()
+            ->route('appointments.confirmation', $appointment->appointment_code)
+            ->with(
+                $emailSent ? 'success' : 'warning',
+                $emailSent
+                    ? 'Appointment request submitted. A confirmation email has been sent.'
+                    : 'Appointment request submitted, but email could not be sent. Please save your appointment code.'
+            );
     }
 
     /** Show confirmation page */
@@ -211,6 +237,31 @@ class AppointmentController extends Controller
         ]);
 
         return view('admin.appointments.show', compact('appointment'));
+    }
+
+    public function verify(Request $request)
+    {
+        $user = $request->user();
+
+        abort_unless($user->can('view appointments'), 403);
+
+        $appointment = null;
+
+        if ($request->filled('code')) {
+            $validated = $request->validate([
+                'code' => ['required', 'string', 'max:20'],
+            ]);
+
+            $appointment = Appointment::with(['visitor', 'department', 'staff'])
+                ->where('appointment_code', $validated['code'])
+                ->first();
+
+            if ($appointment) {
+                $this->authorizeAppointmentVisible($appointment, $user);
+            }
+        }
+
+        return view('admin.appointments.verify', compact('appointment'));
     }
 
     public function assign(Appointment $appointment)
@@ -494,9 +545,37 @@ class AppointmentController extends Controller
             ]
         );
 
+        if ($appointment->visitor?->email) {
+            $emailSent = $this->sendVisitorMail(
+                $appointment,
+                'emails.appointment-rescheduled',
+                "[NIA] Appointment Rescheduled - {$appointment->appointment_code}",
+                [
+                    'reason' => $validated['reason'],
+                    'trackingUrl' => $this->trackingUrl($appointment),
+                ]
+            );
+
+            if (! $emailSent) {
+                $this->recordActivity(
+                    $appointment,
+                    'email_failed',
+                    'Visitor reschedule email failed',
+                    'The appointment was rescheduled, but the visitor email could not be sent.',
+                    $request->user(),
+                    ['visitor_email' => $appointment->visitor->email]
+                );
+            }
+        }
+
         return redirect()
             ->route('admin.appointments.show', $appointment)
-            ->with('success', "Appointment rescheduled to {$newDate} at {$newTime}.");
+            ->with(
+                isset($emailSent) && ! $emailSent ? 'warning' : 'success',
+                isset($emailSent) && ! $emailSent
+                    ? "Appointment rescheduled to {$newDate} at {$newTime}, but visitor email could not be sent."
+                    : "Appointment rescheduled to {$newDate} at {$newTime} and visitor notified."
+            );
     }
 
     public function confirm(Appointment $appointment)
@@ -564,7 +643,32 @@ class AppointmentController extends Controller
             $request->user()
         );
 
-        return back()->with('success', "Appointment {$appointment->appointment_code} cancelled.");
+        if ($appointment->visitor?->email) {
+            $emailSent = $this->sendVisitorMail(
+                $appointment,
+                'emails.appointment-cancelled',
+                "[NIA] Appointment Cancelled - {$appointment->appointment_code}",
+                ['reason' => $request->reason ?? 'Appointment cancelled by administration.']
+            );
+
+            if (! $emailSent) {
+                $this->recordActivity(
+                    $appointment,
+                    'email_failed',
+                    'Visitor cancellation email failed',
+                    'The appointment was cancelled, but the visitor email could not be sent.',
+                    $request->user(),
+                    ['visitor_email' => $appointment->visitor->email]
+                );
+            }
+        }
+
+        return back()->with(
+            isset($emailSent) && ! $emailSent ? 'warning' : 'success',
+            isset($emailSent) && ! $emailSent
+                ? "Appointment {$appointment->appointment_code} cancelled, but visitor email could not be sent."
+                : "Appointment {$appointment->appointment_code} cancelled and visitor notified."
+        );
     }
 
     public function markComplete(Appointment $appointment)
@@ -807,6 +911,27 @@ class AppointmentController extends Controller
 
             return false;
         }
+    }
+
+    private function sendVisitorMail(Appointment $appointment, string $view, string $subject, array $data = []): bool
+    {
+        if (! $appointment->visitor?->email) {
+            return true;
+        }
+
+        return $this->sendMailSafely(
+            $view,
+            ['appointment' => $appointment, ...$data],
+            function ($message) use ($appointment, $subject) {
+                $message->to($appointment->visitor->email)
+                    ->subject($subject);
+            }
+        );
+    }
+
+    private function trackingUrl(Appointment $appointment): string
+    {
+        return route('appointments.track', ['code' => $appointment->appointment_code]);
     }
 
     private function ensureAppointmentStatus(Appointment $appointment, array $allowedStatuses): void

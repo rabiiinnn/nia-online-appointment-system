@@ -5,8 +5,8 @@
             <h2 class="font-semibold text-xl text-gray-800">Appointments</h2>
             @can('create appointments')
             <a href="{{ route('admin.appointments.walkin') }}"
-               class="px-4 py-2 bg-green-600 text-white text-sm font-medium rounded-lg hover:bg-green-700">
-                + Register Walk-in
+               class="px-4 py-2 border border-green-200 bg-green-50 text-green-700 text-sm font-medium rounded-lg hover:bg-green-100">
+                Reception Walk-in
             </a>
             @endcan
         </div>

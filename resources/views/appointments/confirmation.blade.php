@@ -54,6 +54,18 @@ new \DateTime($appointment->appointment_date->format('Y-m-d'))
 
     <div class="p-6 space-y-4">
 
+        @if(session('success'))
+            <div class="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">
+                {{ session('success') }}
+            </div>
+        @endif
+
+        @if(session('warning'))
+            <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                {{ session('warning') }}
+            </div>
+        @endif
+
         <div class="bg-blue-50 rounded-xl p-4 text-center">
             <p class="text-xs text-blue-600 font-medium uppercase tracking-wide mb-1">
                 Your Appointment Code
@@ -66,6 +78,24 @@ new \DateTime($appointment->appointment_date->format('Y-m-d'))
             <p class="text-xs text-blue-500 mt-1">
                 Save this code to track your appointment status
             </p>
+        </div>
+
+        <div class="rounded-xl border border-gray-100 p-4 flex flex-col sm:flex-row items-center gap-4">
+            <img
+                src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data={{ urlencode(route('appointments.track', ['code' => $appointment->appointment_code])) }}"
+                alt="QR code to track appointment {{ $appointment->appointment_code }}"
+                class="w-32 h-32 rounded-lg border border-gray-100"
+            >
+
+            <div class="text-center sm:text-left">
+                <p class="font-semibold text-gray-800">
+                    Scan to Track
+                </p>
+
+                <p class="text-sm text-gray-500 mt-1">
+                    Scan this QR code to open the tracking page with your appointment code filled in. Enter your phone number to verify the status.
+                </p>
+            </div>
         </div>
 
         <table class="w-full text-sm">
