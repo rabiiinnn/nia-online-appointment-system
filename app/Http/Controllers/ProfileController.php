@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Services\SystemAuditService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -11,6 +12,8 @@ use Illuminate\View\View;
 
 class ProfileController extends Controller
 {
+    public function __construct(private readonly SystemAuditService $audit) {}
+
     /**
      * Display the user's profile form.
      */
@@ -26,6 +29,7 @@ class ProfileController extends Controller
      */
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
+        $before = $request->user()->only(['name', 'email']);
         $request->user()->fill($request->validated());
 
         if ($request->user()->isDirty('email')) {
@@ -33,6 +37,15 @@ class ProfileController extends Controller
         }
 
         $request->user()->save();
+
+        $this->audit->record(
+            $request,
+            'profile_updated',
+            'Employee updated their own name or email address.',
+            $request->user(),
+            $before,
+            $request->user()->only(['name', 'email'])
+        );
 
         return Redirect::route('profile.edit')->with('status', 'profile-updated');
     }

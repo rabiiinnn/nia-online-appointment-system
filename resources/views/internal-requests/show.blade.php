@@ -104,12 +104,6 @@
                 </div>
 
                 <div class="space-y-4">
-                    @php
-                        $canManage = auth()->user()->isAdmin()
-                            || auth()->id() === $internalRequest->target_user_id
-                            || ((auth()->user()->isDepartmentAdmin() || auth()->user()->isReceptionist()) && auth()->user()->department_id === $internalRequest->target_department_id);
-                    @endphp
-
                     @if($canManage && ! in_array($internalRequest->status, ['completed', 'rejected'], true))
                         <div class="rounded-xl border bg-white p-5 shadow-sm">
                             <h3 class="font-semibold text-gray-900 mb-3">Decision</h3>
@@ -117,8 +111,11 @@
                             <form method="POST" action="{{ route('internal-requests.status', $internalRequest) }}" class="space-y-3">
                                 @csrf
                                 <select name="status" required class="w-full rounded-lg border-gray-300 text-sm">
-                                    <option value="accepted">Accept</option>
-                                    <option value="completed">Mark Completed</option>
+                                    @if($internalRequest->status === 'accepted')
+                                        <option value="completed">Mark Completed</option>
+                                    @else
+                                        <option value="accepted">Accept</option>
+                                    @endif
                                     <option value="rejected">Reject</option>
                                 </select>
 
@@ -135,8 +132,15 @@
 
                             <form method="POST" action="{{ route('internal-requests.reschedule', $internalRequest) }}" class="space-y-3">
                                 @csrf
-                                <input type="date" name="meeting_date" min="{{ today()->toDateString() }}" value="{{ $internalRequest->meeting_date->toDateString() }}" required class="w-full rounded-lg border-gray-300 text-sm">
-                                <input type="time" name="meeting_time" value="{{ $internalRequest->meeting_time }}" required class="w-full rounded-lg border-gray-300 text-sm">
+                                <x-appointment-slot-picker
+                                    :slots-url="route('internal-requests.slots', $internalRequest)"
+                                    :selected-date="old('meeting_date', $internalRequest->meeting_date->toDateString())"
+                                    :selected-time="old('meeting_time', $internalRequest->meeting_time ? \Carbon\Carbon::parse($internalRequest->meeting_time)->format('H:i') : '')"
+                                    date-name="meeting_date"
+                                    time-name="meeting_time"
+                                    date-label="New meeting date"
+                                    time-label="Generated meeting slots"
+                                />
                                 <textarea name="remarks" rows="3" placeholder="Reason or suggested timing note" required class="w-full rounded-lg border-gray-300 text-sm"></textarea>
 
                                 <button class="w-full rounded-lg bg-purple-600 px-4 py-2 text-sm font-semibold text-white hover:bg-purple-700">

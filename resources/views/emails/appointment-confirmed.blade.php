@@ -9,7 +9,11 @@
     <div style="padding: 22px;">
         <p>Dear {{ $appointment->visitor->full_name }},</p>
 
-        <p>Your appointment request has been confirmed.</p>
+        <p>
+            {{ $appointment->source === 'pre_approved'
+                ? 'Your pre-approved appointment has been registered and confirmed.'
+                : 'Your appointment request has been confirmed.' }}
+        </p>
 
         <p>
             <strong>Appointment Code:</strong> {{ $appointment->appointment_code }}<br>
@@ -18,7 +22,17 @@
             <strong>Time:</strong> {{ \Carbon\Carbon::parse($appointment->appointment_time)->format('h:i A') }}
         </p>
 
-        <p>Please arrive 10 minutes before your appointment with required original documents.</p>
+        @if($appointment->visitor_instructions)
+            <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 14px; white-space: pre-line;">
+                <strong>Visitor Instructions:</strong><br>{{ $appointment->visitor_instructions }}
+            </div>
+        @else
+            <p>Please arrive 10 minutes before your appointment with required original documents.</p>
+        @endif
+
+        @if(! empty($trackingUrl))
+            <p><a href="{{ $trackingUrl }}">Track this appointment</a></p>
+        @endif
 
         <p>Regards,<br><strong>Nepal Insurance Authority</strong></p>
     </div>

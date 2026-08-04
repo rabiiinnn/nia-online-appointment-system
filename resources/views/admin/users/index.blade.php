@@ -18,7 +18,7 @@
         </div>
 
         <div class="mb-5 rounded border border-blue-100 bg-blue-50 p-4 text-sm text-blue-900">
-            Super admin can manage all employees and passwords. Department admins can view employees from their own department only.
+            Super admin manages access and explicitly links each executive secretary to one or more officers. Department admins can view employees from their own department only.
         </div>
 
         <div class="space-y-6">
@@ -69,8 +69,14 @@
                                                 'admin' => 'Super Admin',
                                                 'department_admin' => 'Department Admin',
                                                 'receptionist' => 'Reception Desk',
-                                                default => 'Employee / Staff',
-                                            })->join(', ') ?: 'Employee / Staff' }}
+                                                'secretary' => 'Executive Secretary',
+                                                default => 'Officer / Employee',
+                                            })->join(', ') ?: 'Officer / Employee' }}
+                                            @if($user->isSecretary())
+                                                <div class="mt-1 text-xs text-gray-500">
+                                                    Coordinates {{ $user->secretaryOfficers->pluck('name')->join(', ') ?: 'no officers yet' }}
+                                                </div>
+                                            @endif
                                         </td>
 
                                         <td class="p-3">

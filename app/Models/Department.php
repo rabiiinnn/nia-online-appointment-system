@@ -2,13 +2,11 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
-
 
 class Department extends Model
 {
-   
-
     protected $fillable = [
         'name',
         'code',
@@ -21,9 +19,9 @@ class Department extends Model
     ];
 
     protected $casts = [
-        'status'                    => 'boolean',
-        'slot_duration'             => 'integer',
-        'max_appointments_per_day'  => 'integer',
+        'status' => 'boolean',
+        'slot_duration' => 'integer',
+        'max_appointments_per_day' => 'integer',
     ];
 
     // ── Relationships ────────────────────────────────────────────
@@ -51,38 +49,85 @@ class Department extends Model
      * Get available time slots for a given date.
      * Returns array of ['time' => '09:00', 'available' => true]
      */
-    public function getAvailableSlots(string $date): array
-    {
+    public function getAvailableSlots(
+        string $date,
+        ?int $exceptAppointmentId = null,
+        ?int $hostUserId = null,
+        ?int $exceptInternalRequestId = null
+    ): array {
         if (! $this->working_start || ! $this->working_end) {
             return [];
         }
 
-        $slots    = [];
-        $start    = \Carbon\Carbon::parse($date . ' ' . $this->working_start);
-        $end      = \Carbon\Carbon::parse($date . ' ' . $this->working_end);
+        $slots = [];
+        $start = Carbon::parse($date.' '.$this->working_start);
+        $end = Carbon::parse($date.' '.$this->working_end);
         $duration = $this->slot_duration;
 
-        $appointments = $this->appointments()
+        $departmentAppointments = $this->appointments()
             ->whereDate('appointment_date', $date)
+            ->when(
+                $exceptAppointmentId,
+                fn ($query) => $query->whereKeyNot($exceptAppointmentId)
+            )
             ->whereNotIn('status', ['cancelled', 'no_show'])
             ->get();
 
-        $dailyLimitReached = $appointments->count() >= $this->max_appointments_per_day;
+        $appointments = $hostUserId
+            ? $departmentAppointments->where('user_id', $hostUserId)
+            : $departmentAppointments;
+
+        $internalMeetings = $hostUserId
+            ? InternalMeetingRequest::query()
+                ->where('target_user_id', $hostUserId)
+                ->whereDate('meeting_date', $date)
+                ->whereNotNull('meeting_time')
+                ->whereIn('status', ['accepted', 'rescheduled'])
+                ->when($exceptInternalRequestId, fn ($query) => $query->whereKeyNot($exceptInternalRequestId))
+                ->get()
+            : collect();
+
+        $dailyLimitReached = $departmentAppointments->count() >= $this->max_appointments_per_day;
+
+        $availabilityRecords = $hostUserId
+            ? StaffAvailability::where('user_id', $hostUserId)->whereDate('date', $date)->get()
+            : collect();
+        $availableWindows = $availabilityRecords->where('type', 'available');
+        $blockedWindows = $availabilityRecords->whereIn('type', ['blocked', 'leave']);
 
         // Normalize database TIME values like 09:00:00 to the UI value 09:00.
-        $booked = $appointments->groupBy(
-            fn ($appointment) => \Carbon\Carbon::parse($appointment->appointment_time)->format('H:i')
-        );
+        // Convert the Eloquent collections to base collections before merging
+        // scalar time values. Eloquent's merge expects models and calls getKey().
+        $booked = $appointments
+            ->toBase()
+            ->map(fn ($appointment) => Carbon::parse($appointment->appointment_time)->format('H:i'))
+            ->merge($internalMeetings->toBase()->map(
+                fn ($meeting) => Carbon::parse($meeting->meeting_time)->format('H:i')
+            ))
+            ->countBy();
 
-        while ($start < $end) {
+        while ($start->copy()->addMinutes($duration)->lte($end)) {
             $timeKey = $start->format('H:i');
-            $count   = isset($booked[$timeKey]) ? $booked[$timeKey]->count() : 0;
+            $slotEndKey = $start->copy()->addMinutes($duration)->format('H:i');
+            $count = (int) ($booked[$timeKey] ?? 0);
+            $isPast = $start->lte(now());
+            $withinDeclaredAvailability = $availableWindows->isEmpty()
+                || $availableWindows->contains(fn ($record) => $timeKey >= substr($record->start_time, 0, 5)
+                    && $slotEndKey <= substr($record->end_time, 0, 5));
+            $staffBlocked = $blockedWindows->contains(fn ($record) => $timeKey < substr($record->end_time, 0, 5)
+                && $slotEndKey > substr($record->start_time, 0, 5));
 
             $slots[] = [
-                'time'      => $timeKey,
-                'label'     => $start->format('h:i A'),
-                'available' => ! $dailyLimitReached && $count < 1, // one appointment per slot
-                'count'     => $count,
+                'time' => $timeKey,
+                'label' => $start->format('h:i A'),
+                'available' => ! $isPast
+                    && ! $dailyLimitReached
+                    && $count < 1
+                    && $withinDeclaredAvailability
+                    && ! $staffBlocked,
+                'count' => $count,
+                'past' => $isPast,
+                'staff_unavailable' => ! $withinDeclaredAvailability || $staffBlocked,
             ];
 
             $start->addMinutes($duration);
@@ -97,8 +142,8 @@ class Department extends Model
     public function todayAppointmentCount(): int
     {
         return $this->appointments()
-                    ->whereDate('appointment_date', today())
-                    ->whereNotIn('status', ['cancelled', 'no_show'])
-                    ->count();
+            ->whereDate('appointment_date', today())
+            ->whereNotIn('status', ['cancelled', 'no_show'])
+            ->count();
     }
 }

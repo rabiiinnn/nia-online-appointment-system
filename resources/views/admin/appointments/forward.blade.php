@@ -16,6 +16,7 @@
                     <p><strong>Current Employee:</strong> {{ $appointment->staff?->name ?? 'Not assigned' }}</p>
                 </div>
 
+                @if($canTransferDepartment)
                 <form method="GET" action="{{ route('admin.appointments.forward', $appointment) }}" class="mb-4">
                     <label class="block text-sm font-medium text-gray-700 mb-2">
                         Forward To Department / Section
@@ -38,6 +39,12 @@
                         Selecting a department refreshes the employee list below.
                     </p>
                 </form>
+                @else
+                    <div class="mb-5 rounded-lg border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+                        <p class="font-medium">Forward within {{ auth()->user()->department?->name ?? 'your department' }}</p>
+                        <p class="mt-1 text-xs text-blue-700">Only a system administrator can transfer an appointment to another department.</p>
+                    </div>
+                @endif
 
                 <form method="POST" action="{{ route('admin.appointments.forward.store', $appointment) }}">
                     @csrf

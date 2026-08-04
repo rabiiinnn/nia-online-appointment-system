@@ -16,9 +16,17 @@
                     <x-nav-link :href="route('internal-requests.index')" :active="request()->routeIs('internal-requests.*')">
                         {{ __('Internal Requests') }}
                     </x-nav-link>
+                    @can('manage own availability')
+                        <x-nav-link :href="route('availability.index')" :active="request()->routeIs('availability.*')">
+                            {{ __('My Availability') }}
+                        </x-nav-link>
+                    @endcan
                     @if(auth()->user()->isAdmin())
                         <x-nav-link :href="route('admin.departments.index')" :active="request()->routeIs('admin.departments.*')">
                             {{ __('Departments') }}
+                        </x-nav-link>
+                        <x-nav-link :href="route('admin.audit-logs.index')" :active="request()->routeIs('admin.audit-logs.*')">
+                            {{ __('Audit Log') }}
                         </x-nav-link>
                     @endif
 
@@ -33,9 +41,12 @@
                 </div>
             </div>
 
-            <!-- Settings Dropdown -->
-            <div class="hidden sm:flex sm:items-center sm:ms-6">
-                <x-dropdown align="right" width="48">
+            <div class="ms-auto flex items-center gap-1 sm:ms-6">
+                <x-notification-center />
+
+                <!-- Settings Dropdown -->
+                <div class="hidden sm:block">
+                    <x-dropdown align="right" width="48">
                     <x-slot name="trigger">
                         <button class="inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-gray-500 bg-white hover:text-gray-700 focus:outline-none transition ease-in-out duration-150">
                             <div>{{ Auth::user()->name }}</div>
@@ -64,17 +75,18 @@
                             </x-dropdown-link>
                         </form>
                     </x-slot>
-                </x-dropdown>
-            </div>
+                    </x-dropdown>
+                </div>
 
-            <!-- Hamburger -->
-            <div class="-me-2 flex items-center sm:hidden">
-                <button @click="open = ! open" class="inline-flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100 focus:outline-none focus:bg-gray-100 focus:text-gray-500 transition duration-150 ease-in-out">
-                    <svg class="h-6 w-6" stroke="currentColor" fill="none" viewBox="0 0 24 24">
-                        <path :class="{'hidden': open, 'inline-flex': ! open }" class="inline-flex" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
-                        <path :class="{'hidden': ! open, 'inline-flex': open }" class="hidden" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                </button>
+                <!-- Hamburger -->
+                <div class="-me-2 flex items-center sm:hidden">
+                    <button @click="open = ! open" class="inline-flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100 focus:outline-none focus:bg-gray-100 focus:text-gray-500 transition duration-150 ease-in-out">
+                        <svg class="h-6 w-6" stroke="currentColor" fill="none" viewBox="0 0 24 24">
+                            <path :class="{'hidden': open, 'inline-flex': ! open }" class="inline-flex" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+                            <path :class="{'hidden': ! open, 'inline-flex': open }" class="hidden" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
             </div>
         </div>
     </div>
@@ -93,9 +105,17 @@
             <x-responsive-nav-link :href="route('internal-requests.index')" :active="request()->routeIs('internal-requests.*')">
                 {{ __('Internal Requests') }}
             </x-responsive-nav-link>
+            @can('manage own availability')
+                <x-responsive-nav-link :href="route('availability.index')" :active="request()->routeIs('availability.*')">
+                    {{ __('My Availability') }}
+                </x-responsive-nav-link>
+            @endcan
             @if(auth()->user()->isAdmin())
                 <x-responsive-nav-link :href="route('admin.departments.index')" :active="request()->routeIs('admin.departments.*')">
                     {{ __('Departments') }}
+                </x-responsive-nav-link>
+                <x-responsive-nav-link :href="route('admin.audit-logs.index')" :active="request()->routeIs('admin.audit-logs.*')">
+                    {{ __('Audit Log') }}
                 </x-responsive-nav-link>
             @endif
 

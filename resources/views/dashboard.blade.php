@@ -4,10 +4,10 @@
         <div class="flex flex-col md:flex-row md:items-center md:justify-between">
             <div>
                 <h2 class="text-3xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
-                    {{ $adminDashboard ? 'NIA Smart Dashboard' : ($departmentAdminDashboard ? 'Department Admin Dashboard' : ($receptionistDashboard ? 'Reception Desk Dashboard' : 'My Employee Dashboard')) }}
+                    {{ $adminDashboard ? 'NIA Smart Dashboard' : ($departmentAdminDashboard ? 'Department Admin Dashboard' : ($receptionistDashboard ? 'Reception Dashboard' : ($secretaryDashboard ? 'Executive Secretary Dashboard' : 'Officer Dashboard'))) }}
                 </h2>
                 <p class="text-sm text-gray-500 mt-1">
-                    {{ $adminDashboard ? 'Nepal Insurance Authority Appointment Management System' : ($departmentAdminDashboard ? 'Appointments, employees, and decisions for your department' : 'Assigned appointments, schedules, forwarding, and daily decisions') }}
+                    {{ $adminDashboard ? 'Nepal Insurance Authority Appointment Management System' : ($departmentAdminDashboard ? 'Appointments, employees, and decisions for your department' : ($receptionistDashboard ? 'Visitor intake, department queues, check-in, and general scheduling' : ($secretaryDashboard ? 'Coordinate only your assigned officers, prepare briefings, schedules, and follow-up' : 'Review your own meetings, private preparation notes, outcomes, and decisions'))) }}
                 </p>
             </div>
 
@@ -28,7 +28,7 @@
                 @can('view appointments')
                     <a href="{{ route('admin.appointments.index') }}"
                        class="px-5 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-medium shadow-lg hover:scale-105 transition">
-                        {{ $adminDashboard ? 'Manage Appointments' : ($departmentAdminDashboard ? 'Department Appointments' : ($receptionistDashboard ? 'Appointment Desk' : 'My Appointments')) }}
+                        {{ $adminDashboard ? 'Manage Appointments' : ($departmentAdminDashboard ? 'Department Appointments' : ($receptionistDashboard ? 'Appointment Desk' : ($secretaryDashboard ? 'Meetings I Coordinate' : 'My Meetings'))) }}
                     </a>
                 @endcan
 
@@ -36,6 +36,13 @@
                    class="px-5 py-3 rounded-xl bg-gradient-to-r from-green-500 to-emerald-600 text-white font-medium shadow-lg hover:scale-105 transition">
                     New Internal Request
                 </a>
+
+                @can('manage own availability')
+                    <a href="{{ route('availability.index') }}"
+                       class="px-5 py-3 rounded-xl bg-white text-indigo-700 font-medium shadow-lg ring-1 ring-indigo-100 hover:bg-indigo-50 transition">
+                        My Availability
+                    </a>
+                @endcan
 
                 @can('view appointments')
                     <a href="{{ route('admin.appointments.verify') }}"
@@ -134,23 +141,23 @@
             <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
 
                 <div class="bg-white/80 backdrop-blur-md shadow-xl rounded-2xl p-6">
-                    <p class="text-sm text-gray-500">{{ ! $adminDashboard ? 'Assigned to My Desk' : 'This Month' }}</p>
+                    <p class="text-sm text-gray-500">{{ $adminDashboard ? 'This Month' : ($employeeDashboard ? 'My Meetings' : ($secretaryDashboard ? 'Meetings I Coordinate' : 'Department Appointments')) }}</p>
                     <h3 class="text-4xl font-bold mt-2 text-indigo-600">
                         {{ ! $adminDashboard ? $stats['assigned_total'] : $stats['month_total'] }}
                     </h3>
                 </div>
 
                 <div class="bg-white/80 backdrop-blur-md shadow-xl rounded-2xl p-6">
-                    <p class="text-sm text-gray-500">{{ ! $adminDashboard ? 'My Visitors' : 'Total Visitors' }}</p>
+                    <p class="text-sm text-gray-500">{{ $adminDashboard ? 'Total Visitors' : ($employeeDashboard ? 'My Visitors' : ($secretaryDashboard ? 'Coordinated Visitors' : 'Department Visitors')) }}</p>
                     <h3 class="text-4xl font-bold mt-2 text-emerald-600">
                         {{ $stats['total_visitors'] }}
                     </h3>
                 </div>
 
                 <div class="bg-white/80 backdrop-blur-md shadow-xl rounded-2xl p-6">
-                    <p class="text-sm text-gray-500">{{ ! $adminDashboard ? 'Pending Review' : 'Departments' }}</p>
+                    <p class="text-sm text-gray-500">{{ ! $adminDashboard ? ($secretaryDashboard ? 'Assigned Officers' : 'Pending Review') : 'Departments' }}</p>
                     <h3 class="text-4xl font-bold mt-2 text-pink-600">
-                        {{ ! $adminDashboard ? $stats['pending_total'] : $stats['total_departments'] }}
+                        {{ ! $adminDashboard ? ($secretaryDashboard ? $stats['coordinated_officers'] : $stats['pending_total']) : $stats['total_departments'] }}
                     </h3>
                 </div>
 
@@ -160,7 +167,7 @@
             <div class="bg-gradient-to-r from-indigo-600 to-blue-700 text-white rounded-3xl shadow-2xl p-6 mb-6">
                 <div class="flex items-center justify-between">
                     <h3 class="text-xl font-bold">
-                        {{ $adminDashboard ? 'Operational Insights' : ($departmentAdminDashboard ? 'Department Work Summary' : 'My Work Summary') }}
+                        {{ $adminDashboard ? 'Operational Insights' : ($departmentAdminDashboard ? 'Department Work Summary' : ($secretaryDashboard ? 'Coordination Summary' : 'My Work Summary')) }}
                     </h3>
 
                     <span class="bg-white/20 px-3 py-1 rounded-full text-xs">
@@ -178,7 +185,7 @@
                     </div>
 
                     <div class="bg-white/10 rounded-xl p-4 backdrop-blur">
-                        <p class="text-sm opacity-80">{{ $adminDashboard ? 'Monthly Demand' : ($departmentAdminDashboard ? 'Department Monthly Appointments' : 'My Monthly Appointments') }}</p>
+                        <p class="text-sm opacity-80">{{ $adminDashboard ? 'Monthly Demand' : ($departmentAdminDashboard ? 'Department Monthly Appointments' : ($secretaryDashboard ? 'Monthly Coordinated Meetings' : 'My Monthly Meetings')) }}</p>
                         <h4 class="text-lg font-bold">
                             {{ $stats['month_total'] }} Appointments
                         </h4>
@@ -201,12 +208,68 @@
                 @endif
             </div>
 
+            @if($secretaryDashboard)
+                <section class="mb-6 overflow-hidden rounded-3xl bg-white/90 shadow-xl ring-1 ring-indigo-100">
+                    <div class="flex items-center justify-between bg-indigo-700 px-6 py-4 text-white">
+                        <div>
+                            <h3 class="text-lg font-bold">My Assigned Officers</h3>
+                            <p class="text-sm text-indigo-100">Your access is limited to these officers’ meetings.</p>
+                        </div>
+                        <span class="rounded-full bg-white/15 px-3 py-1 text-xs">{{ $coordinatedOfficers->count() }} active</span>
+                    </div>
+                    <div class="grid gap-4 p-6 md:grid-cols-2 lg:grid-cols-3">
+                        @forelse($coordinatedOfficers as $officer)
+                            <div class="rounded-2xl border border-gray-100 p-4">
+                                <p class="font-semibold text-gray-900">{{ $officer->name }}</p>
+                                <p class="text-sm text-gray-500">{{ $officer->designation ?: 'Officer' }}</p>
+                                <p class="mt-3 text-sm font-medium text-indigo-700">{{ $officer->upcoming_appointments_count }} upcoming meeting{{ $officer->upcoming_appointments_count === 1 ? '' : 's' }}</p>
+                            </div>
+                        @empty
+                            <p class="text-sm text-gray-500 md:col-span-3">No officer assignment is active. Ask the administrator to link this secretary account to an officer.</p>
+                        @endforelse
+                    </div>
+                </section>
+            @endif
+
+            @if($followUps->isNotEmpty())
+                <section class="mb-6 overflow-hidden rounded-3xl bg-white/90 shadow-xl ring-1 ring-emerald-100">
+                    <div class="bg-emerald-700 px-6 py-4 text-white">
+                        <h3 class="text-lg font-bold">My Follow-up Actions</h3>
+                        <p class="text-sm text-emerald-100">Tasks are separate from appointment ownership.</p>
+                    </div>
+                    <div class="divide-y divide-gray-100">
+                        @foreach($followUps as $followUp)
+                            <div class="flex flex-col gap-3 px-6 py-4 md:flex-row md:items-center md:justify-between {{ $followUp->completed_at ? 'bg-gray-50 opacity-70' : '' }}">
+                                <div>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <p class="font-medium text-gray-900">{{ $followUp->appointment?->appointment_code }} · {{ $followUp->appointment?->visitor?->full_name }}</p>
+                                        @if($followUp->completed_at)
+                                            <span class="rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700">Completed</span>
+                                        @elseif($followUp->due_date)
+                                            <span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800">Due {{ $followUp->due_date->format('d M Y') }}</span>
+                                        @endif
+                                    </div>
+                                    <p class="mt-1 text-sm text-gray-700">{{ $followUp->body }}</p>
+                                    <p class="mt-1 text-xs text-gray-500">Assigned by {{ $followUp->author?->name ?? 'System' }}</p>
+                                </div>
+                                @unless($followUp->completed_at)
+                                    <form method="POST" action="{{ route('admin.appointments.notes.complete', $followUp) }}">
+                                        @csrf
+                                        <button class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700">Mark complete</button>
+                                    </form>
+                                @endunless
+                            </div>
+                        @endforeach
+                    </div>
+                </section>
+            @endif
+
             {{-- Recent Appointments --}}
             <div class="bg-white/80 backdrop-blur-md shadow-2xl rounded-3xl overflow-hidden mb-6">
 
                 <div class="bg-gradient-to-r from-blue-600 to-indigo-600 p-5">
                     <h3 class="font-bold text-xl text-white">
-                        {{ ! $adminDashboard ? 'My Department / Assigned Appointments' : 'Recent Appointments' }}
+                        {{ $adminDashboard ? 'Recent Appointments' : ($employeeDashboard ? 'My Meetings' : ($secretaryDashboard ? 'Meetings I Coordinate' : 'Department Appointments')) }}
                     </h3>
                 </div>
 

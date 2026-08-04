@@ -84,6 +84,47 @@
                         </button>
                     </form>
                 </div>
+
+                <form method="POST" action="{{ $rescheduleUrl }}" class="rounded-xl border border-amber-200 bg-amber-50 p-5">
+                    @csrf
+
+                    <div class="mb-5">
+                        <h2 class="text-lg font-semibold text-amber-950">Need a different time?</h2>
+                        <p class="mt-1 text-sm text-amber-800">
+                            Choose another available department slot. The visitor will receive the revised date, time, and your reason by email.
+                        </p>
+                    </div>
+
+                    <x-appointment-slot-picker
+                        :slots-url="$rescheduleSlotsUrl"
+                        request-method="POST"
+                        :selected-date="old('appointment_date', $appointment->appointment_date->toDateString())"
+                        :selected-time="old('appointment_time', '')"
+                    />
+
+                    <label for="reschedule_reason" class="block text-sm font-medium text-amber-950 mt-5">
+                        Reschedule reason <span class="text-red-600">*</span>
+                    </label>
+                    <textarea
+                        id="reschedule_reason"
+                        name="reason"
+                        rows="3"
+                        required
+                        class="mt-2 w-full rounded-lg border-amber-200 text-sm focus:border-amber-500 focus:ring-amber-500"
+                        placeholder="Example: I am unavailable at the requested time. Please attend at the revised schedule."
+                    >{{ old('reason') }}</textarea>
+                    @error('reason')
+                        <p class="mt-2 text-sm text-red-600">{{ $message }}</p>
+                    @enderror
+
+                    <button
+                        type="submit"
+                        class="mt-4 w-full rounded-lg bg-amber-600 px-5 py-3 font-semibold text-white hover:bg-amber-700"
+                        onclick="return confirm('Reschedule this appointment and notify the visitor?')"
+                    >
+                        Reschedule Appointment
+                    </button>
+                </form>
             </div>
         </section>
     </main>

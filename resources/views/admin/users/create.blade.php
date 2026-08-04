@@ -7,49 +7,57 @@
     <div class="max-w-2xl mx-auto p-6">
 
         <form method="POST"
-              action="{{ route('admin.users.store') }}">
+              action="{{ route('admin.users.store') }}"
+              x-data="{{ \Illuminate\Support\Js::from([
+                  'role' => old('role', 'staff'),
+                  'departmentId' => (string) old('department_id', ''),
+              ]) }}">
 
             @csrf
 
             <div class="mb-4">
-                <label>Name</label>
+                <label for="name">Name</label>
 
-                <input type="text"
+                <input id="name" type="text"
                        name="name"
                        value="{{ old('name') }}"
+                       autocomplete="name"
                        class="w-full border rounded p-2"
                        required>
                 @error('name') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
             </div>
 
             <div class="mb-4">
-                <label>Email</label>
+                <label for="email">Email</label>
 
-                <input type="email"
+                <input id="email" type="email"
                        name="email"
                        value="{{ old('email') }}"
+                       autocomplete="username"
                        class="w-full border rounded p-2"
                        required>
                 @error('email') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
             </div>
 
             <div class="mb-4">
-                <label>Phone</label>
+                <label for="phone">Phone</label>
 
-                <input type="text"
+                <input id="phone" type="text"
                        name="phone"
                        value="{{ old('phone') }}"
+                       autocomplete="tel"
                        class="w-full border rounded p-2"
                        placeholder="98XXXXXXXX">
                 @error('phone') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
             </div>
 
             <div class="mb-4">
-                <label>Password</label>
+                <label for="password">Password</label>
 
                 <div x-data="{ showPassword: false }" class="relative">
-                    <input :type="showPassword ? 'text' : 'password'"
+                    <input id="password" :type="showPassword ? 'text' : 'password'"
                            name="password"
+                           autocomplete="new-password"
                            class="w-full border rounded p-2 pr-12"
                            required>
                     <button type="button"
@@ -71,9 +79,9 @@
             </div>
 
             <div class="mb-4">
-                <label>Access Level</label>
+                <label for="role">Access Level</label>
 
-                <select name="role"
+                <select id="role" name="role" x-model="role"
                         class="w-full border rounded p-2"
                         required>
                     <option value="">Select access level</option>
@@ -88,9 +96,9 @@
             </div>
 
             <div class="mb-4">
-                <label>Department</label>
+                <label for="department_id">Department</label>
 
-                <select name="department_id"
+                <select id="department_id" name="department_id" x-model="departmentId"
                         class="w-full border rounded p-2"
                         required>
 
@@ -111,10 +119,34 @@
                 @error('department_id') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
             </div>
 
-            <div class="mb-4">
-                <label>Position / Designation</label>
+            <div x-show="role === 'secretary'" x-cloak class="mb-4 rounded-xl border border-indigo-200 bg-indigo-50 p-4">
+                <label for="assigned_officer_ids" class="font-medium text-indigo-950">Assigned Officer(s)</label>
+                <p class="mt-1 text-sm text-indigo-800">This secretary will see and coordinate appointments only for the selected officers.</p>
+                <select id="assigned_officer_ids" name="assigned_officer_ids[]" multiple size="6"
+                        class="mt-3 w-full rounded-lg border-indigo-200 bg-white p-2"
+                        :required="role === 'secretary'">
+                    @foreach($officers as $officer)
+                        <option value="{{ $officer->id }}"
+                                :disabled="departmentId !== '{{ (string) $officer->department_id }}'"
+                                @selected(in_array($officer->id, old('assigned_officer_ids', [])))>
+                            {{ $officer->name }} — {{ $officer->designation ?: 'Officer' }} ({{ $officer->department?->name }})
+                        </option>
+                    @endforeach
+                </select>
+                <p class="mt-1 text-xs text-indigo-700">Use Ctrl/Cmd to select more than one officer. Only officers in the chosen department are available.</p>
+                @error('assigned_officer_ids') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
 
-                <input type="text"
+                <label for="assignment_type" class="mt-4 block text-sm font-medium text-indigo-950">Coverage</label>
+                <select id="assignment_type" name="assignment_type" class="mt-1 w-full rounded-lg border-indigo-200 bg-white p-2">
+                    <option value="primary" @selected(old('assignment_type', 'primary') === 'primary')>Primary secretary</option>
+                    <option value="backup" @selected(old('assignment_type') === 'backup')>Backup secretary</option>
+                </select>
+            </div>
+
+            <div class="mb-4">
+                <label for="designation">Position / Designation</label>
+
+                <input id="designation" type="text"
                        name="designation"
                        value="{{ old('designation') }}"
                        class="w-full border rounded p-2"

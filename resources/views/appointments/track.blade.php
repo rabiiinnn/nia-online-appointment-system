@@ -33,7 +33,7 @@
         <p style="color:red;">
             {{ $trackingErrors->first() }}
         </p>
-    @elseif(request('code') && ! request('phone'))
+    @elseif(request('code') && ! request('phone') && ! request()->hasValidSignature())
         <p style="color:#92400e;background:#fffbeb;border:1px solid #fde68a;padding:12px;">
             Please enter your phone number to verify and view this appointment status.
         </p>
@@ -74,6 +74,12 @@
             <p style="background:#fff7ed;border:1px solid #fed7aa;padding:12px;color:#9a3412;">
                 Your appointment schedule has been updated. Please attend on the latest date and time shown above.
             </p>
+        @endif
+
+        @if($appointment->visitor_instructions)
+            <div style="background:#eff6ff;border:1px solid #bfdbfe;padding:12px;color:#1e3a8a;white-space:pre-line;">
+                <strong>Visitor Instructions:</strong><br>{{ $appointment->visitor_instructions }}
+            </div>
         @endif
 
         @if($appointment->cancellation_reason)

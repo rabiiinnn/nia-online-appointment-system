@@ -20,7 +20,7 @@
                     <input type="text"
                            name="code"
                            value="{{ request('code') }}"
-                           placeholder="NIA-2026-00001"
+                           placeholder="NIA-2026-A1B2C3D4"
                            class="flex-1 rounded-lg border-gray-300 text-sm uppercase"
                            autofocus>
                     <button class="rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700">

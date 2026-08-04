@@ -14,15 +14,13 @@ new \DateTime($appointment->appointment_date->format('Y-m-d'))
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Appointment Confirmed — NIA</title>
-
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <title>Appointment Submitted — NIA</title>
 
 @vite(['resources/css/app.css', 'resources/js/app.js'])
 
 <style>
     body {
-        font-family: 'Inter', sans-serif;
+        font-family: ui-sans-serif, system-ui, sans-serif;
         background: #f0f4f8;
     }
 </style>
@@ -80,22 +78,8 @@ new \DateTime($appointment->appointment_date->format('Y-m-d'))
             </p>
         </div>
 
-        <div class="rounded-xl border border-gray-100 p-4 flex flex-col sm:flex-row items-center gap-4">
-            <img
-                src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data={{ urlencode(route('appointments.track', ['code' => $appointment->appointment_code])) }}"
-                alt="QR code to track appointment {{ $appointment->appointment_code }}"
-                class="w-32 h-32 rounded-lg border border-gray-100"
-            >
-
-            <div class="text-center sm:text-left">
-                <p class="font-semibold text-gray-800">
-                    Scan to Track
-                </p>
-
-                <p class="text-sm text-gray-500 mt-1">
-                    Scan this QR code to open the tracking page with your appointment code filled in. Enter your phone number to verify the status.
-                </p>
-            </div>
+        <div class="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-900">
+            Use the secure tracking button below or enter your appointment code and phone number on the tracking page. NIA does not send your appointment details to an external QR-code service.
         </div>
 
         <table class="w-full text-sm">
@@ -156,7 +140,7 @@ new \DateTime($appointment->appointment_date->format('Y-m-d'))
 
     <div class="border-t border-gray-100 p-6 flex gap-3">
 
-        <a href="{{ route('appointments.track') }}?code={{ $appointment->appointment_code }}&phone={{ $appointment->visitor->phone }}"
+        <a href="{{ $trackingUrl }}"
            class="flex-1 text-center bg-blue-600 text-white font-medium py-2.5 rounded-lg hover:bg-blue-700 transition-colors text-sm">
             Track Status
         </a>

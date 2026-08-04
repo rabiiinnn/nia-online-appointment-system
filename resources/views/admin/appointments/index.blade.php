@@ -1,14 +1,20 @@
 {{-- resources/views/admin/appointments/index.blade.php --}}
 <x-app-layout>
     <x-slot name="header">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <h2 class="font-semibold text-xl text-gray-800">Appointments</h2>
+            <div class="flex flex-wrap gap-2">
             @can('create appointments')
+            <a href="{{ route('admin.appointments.manual') }}"
+               class="px-4 py-2 border border-blue-200 bg-blue-50 text-blue-700 text-sm font-medium rounded-lg hover:bg-blue-100">
+                Pre-approved Appointment
+            </a>
             <a href="{{ route('admin.appointments.walkin') }}"
                class="px-4 py-2 border border-green-200 bg-green-50 text-green-700 text-sm font-medium rounded-lg hover:bg-green-100">
                 Reception Walk-in
             </a>
             @endcan
+            </div>
         </div>
     </x-slot>
 
@@ -17,7 +23,7 @@
 
             {{-- Filters --}}
             <form method="GET" class="bg-white rounded-xl border border-gray-100 shadow-sm p-4 mb-6">
-                <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+                <div class="grid grid-cols-2 {{ $canFilterDepartments ? 'md:grid-cols-5' : 'md:grid-cols-4' }} gap-3">
                     <input type="text" name="search" value="{{ request('search') }}"
                            placeholder="Code, name or phone…"
                            class="col-span-2 md:col-span-1 px-3 py-2 text-sm rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
@@ -29,12 +35,18 @@
                         @endforeach
                     </select>
 
+                    @if($canFilterDepartments)
                     <select name="department_id" class="px-3 py-2 text-sm rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
                         <option value="">All Departments</option>
                         @foreach($departments as $dept)
                         <option value="{{ $dept->id }}" {{ request('department_id') == $dept->id ? 'selected' : '' }}>{{ $dept->name }}</option>
                         @endforeach
                     </select>
+                    @else
+                        <div class="flex items-center rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 text-sm text-blue-800">
+                            {{ auth()->user()->department?->name ?? 'No department assigned' }}
+                        </div>
+                    @endif
 
                     <input type="date" name="date" value="{{ request('date') }}"
                            class="px-3 py-2 text-sm rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
@@ -62,8 +74,22 @@
                     </thead>
                     <tbody class="divide-y divide-gray-50">
                         @forelse($appointments as $apt)
+                        @php
+                            $assignmentDepartmentMismatch = $apt->staff
+                                && (int) $apt->staff->department_id !== (int) $apt->department_id;
+                            $staffOwnsAppointment = auth()->user()->isStaff()
+                                && (int) $apt->user_id === (int) auth()->id()
+                                && (int) $apt->department_id === (int) auth()->user()->department_id;
+                        @endphp
                         <tr class="hover:bg-gray-50">
-                            <td class="px-4 py-3 text-gray-600">{{ $apt->appointment_code }}</td>
+                            <td class="px-4 py-3 text-gray-600">
+                                {{ $apt->appointment_code }}
+                                @if($apt->source !== 'online')
+                                    <span class="mt-1 block text-xs font-medium {{ $apt->source === 'pre_approved' ? 'text-blue-700' : 'text-green-700' }}">
+                                        {{ $apt->getSourceLabel() }}
+                                    </span>
+                                @endif
+                            </td>
                             <td class="px-4 py-3">
                                 <p class="font-medium text-gray-800">{{ $apt->visitor->full_name }}</p>
                                 <p class="text-gray-400 text-xs">{{ $apt->visitor->phone }}</p>
@@ -72,6 +98,9 @@
 
                                 <td class="px-4 py-3 text-gray-600">
                                     {{ $apt->staff?->name ?? 'Not Assigned' }}
+                                    @if($assignmentDepartmentMismatch && auth()->user()->isAdmin())
+                                        <span class="mt-1 block text-xs font-medium text-red-600">Department mismatch</span>
+                                    @endif
                                 </td>
 
                                 <td class="px-4 py-3">
@@ -89,11 +118,11 @@
                                 <div class="flex items-center gap-2">
                                     <a href="{{ route('admin.appointments.show', $apt) }}" class="text-blue-600 hover:underline text-xs">View</a>
 
-                                    @if(in_array($apt->status, ['pending', 'confirmed', 'rescheduled']) && $apt->user_id && (auth()->user()->can('edit appointments') || (auth()->user()->isStaff() && $apt->user_id === auth()->id())))
+                                    @if(in_array($apt->status, ['pending', 'confirmed', 'rescheduled']) && $apt->user_id && (auth()->user()->can('edit appointments') || $staffOwnsAppointment))
                                         <a href="{{ route('admin.appointments.forward', $apt) }}" class="text-indigo-600 hover:underline text-xs">Forward</a>
                                     @endif
 
-                                    @if(in_array($apt->status, ['pending', 'confirmed', 'rescheduled']) && (auth()->user()->can('edit appointments') || (auth()->user()->isStaff() && $apt->user_id === auth()->id())))
+                                    @if(in_array($apt->status, ['pending', 'confirmed', 'rescheduled']) && (auth()->user()->can('edit appointments') || $staffOwnsAppointment))
                                         <a href="{{ route('admin.appointments.reschedule', $apt) }}" class="text-amber-600 hover:underline text-xs">Reschedule</a>
                                     @endif
 

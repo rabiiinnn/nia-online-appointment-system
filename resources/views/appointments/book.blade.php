@@ -14,6 +14,23 @@
         .step-done   { background: #16a34a; color: white; }
         .step-todo   { background: #e5e7eb; color: #6b7280; }
     </style>
+    @if($recaptchaSiteKey)
+        <script>
+            window.renderAppointmentRecaptcha = function () {
+                const container = document.getElementById('appointment-recaptcha');
+
+                if (!container || container.dataset.rendered === 'true') return;
+
+                window.grecaptcha.render(container, {
+                    sitekey: container.dataset.sitekey,
+                    theme: 'light',
+                    size: window.matchMedia('(max-width: 420px)').matches ? 'compact' : 'normal',
+                });
+                container.dataset.rendered = 'true';
+            };
+        </script>
+        <script src="https://www.google.com/recaptcha/api.js?onload=renderAppointmentRecaptcha&render=explicit" async defer></script>
+    @endif
 </head>
 <body class="min-h-screen">
 
@@ -95,9 +112,9 @@
 
                     <div>
                         <label class="block text-sm font-medium text-gray-700 mb-1">Email Address*</label>
-                        <input type="email" name="email" value="{{ old('email') }}"
+                        <input type="email" name="email" value="{{ old('email') }}" required
                                placeholder="your@email.com"
-                               class="w-full px-4 py-2.5 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                               class="w-full px-4 py-2.5 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 @error('email') border-red-400 @enderror">
                     </div>
 
                     <div>
@@ -122,6 +139,7 @@
                     </div>
 
                 </div>
+
             </div>
 
             <hr class="border-gray-100">
@@ -158,6 +176,23 @@
                         <p class="text-xs text-gray-400 mt-1">Appointments available Sun–Fri (NIA is closed Saturdays)</p>
                     </div>
 
+                </div>
+
+                <div class="mt-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-1" for="host_user_id">Preferred Officer / Meeting Host</label>
+                    <select name="host_user_id" id="host_user_id"
+                            class="w-full px-4 py-2.5 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 @error('host_user_id') border-red-400 @enderror">
+                        <option value="">Department team / I am not sure</option>
+                        @foreach($hosts as $host)
+                            <option value="{{ $host->id }}"
+                                    data-department-id="{{ $host->department_id }}"
+                                    @selected(old('host_user_id') == $host->id)>
+                                {{ $host->name }} — {{ $host->designation ?: 'Officer' }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <p class="text-xs text-gray-400 mt-1">Choose a specific officer for an executive meeting. Their assigned secretary will coordinate the request. Leave this blank for general department service.</p>
+                    @error('host_user_id') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
                 </div>
 
                 {{-- Time Slot Picker --}}
@@ -202,11 +237,119 @@
         </div>
         @enderror
             </div>
+
+            @if($recaptchaSiteKey)
+                {{-- Google reCAPTCHA v2 --}}
+                <section aria-labelledby="security-check-title" class="rounded-xl border border-gray-200 bg-gray-50 p-4">
+                    <div class="flex items-start gap-3">
+                        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-5 w-5">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 3 5.5 5.7v5.2c0 4.2 2.6 8 6.5 10.1 3.9-2.1 6.5-5.9 6.5-10.1V5.7L12 3Z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" d="m9.2 12 1.8 1.8 3.9-4.1" />
+                            </svg>
+                        </div>
+
+                        <div class="min-w-0 flex-1">
+                            <h2 id="security-check-title" class="text-sm font-semibold text-gray-900">Security verification</h2>
+                            <p class="mt-1 text-xs leading-5 text-gray-500">
+                                Confirm that you are not a robot before submitting this appointment.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 flex justify-center sm:justify-start">
+                        <div
+                            id="appointment-recaptcha"
+                            class="g-recaptcha"
+                            data-sitekey="{{ $recaptchaSiteKey }}"
+                        ></div>
+                    </div>
+
+                    @error('g-recaptcha-response')
+                        <p class="mt-3 text-sm font-medium text-red-600">{{ $message }}</p>
+                    @enderror
+                </section>
+            @elseif($captcha)
+                {{-- Human verification --}}
+                <section aria-labelledby="security-check-title" class="rounded-xl border border-gray-200 bg-gray-50 p-4">
+                    <div class="flex items-start gap-3">
+                        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-5 w-5">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 3 5.5 5.7v5.2c0 4.2 2.6 8 6.5 10.1 3.9-2.1 6.5-5.9 6.5-10.1V5.7L12 3Z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" d="m9.2 12 1.8 1.8 3.9-4.1" />
+                            </svg>
+                        </div>
+
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <h2 id="security-check-title" class="text-sm font-semibold text-gray-900">Security check</h2>
+                                <span class="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                                    One-time verification
+                                </span>
+                            </div>
+
+                            <p class="mt-1 text-xs leading-5 text-gray-500">
+                                Solve this quick question before submitting your appointment.
+                            </p>
+
+                            <div class="mt-3 overflow-hidden rounded-lg border bg-white shadow-sm @error('captcha_answer') border-red-400 @else border-gray-300 @enderror sm:flex sm:items-stretch">
+                                <div class="flex items-center justify-between gap-4 border-b border-gray-200 bg-gray-50 px-4 py-2.5 sm:w-1/2 sm:border-b-0 sm:border-r">
+                                    <span class="text-xs font-medium uppercase tracking-wide text-gray-500">Question</span>
+                                    <span class="text-base font-semibold tabular-nums text-gray-900">{{ $captcha['question'] }} = ?</span>
+                                </div>
+
+                                <div class="flex min-w-0 flex-1 items-center">
+                                    <label for="captcha_answer" class="sr-only">Answer to {{ $captcha['question'] }}</label>
+                                    <input type="hidden" name="captcha_token" value="{{ $captcha['token'] }}">
+                                    <input
+                                        type="number"
+                                        name="captcha_answer"
+                                        id="captcha_answer"
+                                        required
+                                        min="0"
+                                        max="99"
+                                        inputmode="numeric"
+                                        autocomplete="off"
+                                        placeholder="Enter answer"
+                                        aria-describedby="captcha-help"
+                                        class="min-w-0 w-full border-0 bg-white px-4 py-2.5 text-sm text-gray-900 outline-none placeholder:text-gray-400 focus:ring-2 focus:ring-inset focus:ring-blue-500"
+                                    >
+                                </div>
+                            </div>
+
+                            <p id="captcha-help" class="mt-2 flex items-center gap-1.5 text-xs text-gray-500">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-3.5 w-3.5 shrink-0" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2" />
+                                    <circle cx="12" cy="12" r="9" />
+                                </svg>
+                                Expires in {{ $captcha['ttl_minutes'] }} minutes and cannot be reused.
+                            </p>
+
+                            @error('captcha_answer')
+                                <p class="mt-2 text-sm font-medium text-red-600">{{ $message }}</p>
+                            @enderror
+                        </div>
+                    </div>
+                </section>
+            @endif
+
+            <div class="rounded-xl border border-blue-200 bg-blue-50 p-4">
+                <label class="flex items-start gap-3 text-sm text-blue-950">
+                    <input type="checkbox" name="privacy_acknowledged" value="1" required @checked(old('privacy_acknowledged')) class="mt-1 rounded border-blue-300 text-blue-700 focus:ring-blue-600">
+                    <span>
+                        I have read the <a href="{{ route('privacy') }}" target="_blank" rel="noopener" class="font-semibold underline">appointment privacy notice</a> and understand that NIA will use these details to coordinate and maintain an official record of this visit.
+                    </span>
+                </label>
+                @error('privacy_acknowledged')
+                    <p class="mt-2 text-sm font-medium text-red-600">{{ $message }}</p>
+                @enderror
+            </div>
+
             {{-- Notice Box --}}
             <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-sm text-yellow-800">
                 <strong>Please note:</strong> Appointments are confirmed within 24 working hours.
-                Please arrive <strong>10 minutes before</strong> your scheduled time with your original citizenship card.
-                NIA office hours: Sunday–Friday, 9:00 AM – 5:00 PM.
+                Please arrive <strong>10 minutes before</strong> your scheduled time with an official photo ID and any documents requested by the relevant department.
+                Available hours are shown through the generated appointment slots.
             </div>
 
             <button type="submit" id="submit-btn"
@@ -226,13 +369,31 @@
 <script>
 const deptSelect  = document.getElementById('department_id');
 const dateInput   = document.getElementById('appointment_date');
+const hostSelect  = document.getElementById('host_user_id');
 const slotSection = document.getElementById('slot-section');
 const slotGrid    = document.getElementById('slot-grid');
 const slotLoading = document.getElementById('slot-loading');
 const slotError   = document.getElementById('slot-error');
 const timeInput   = document.getElementById('appointment_time');
+const bookingForm = document.getElementById('booking-form');
+const submitButton = document.getElementById('submit-btn');
 const shouldRestoreOldTime = @json(! $errors->has('appointment_time'));
 let latestSlotRequestId = 0;
+
+function filterHosts() {
+    const selectedDepartment = deptSelect.value;
+    let selectedHostIsValid = !hostSelect.value;
+
+    Array.from(hostSelect.options).forEach((option, index) => {
+        if (index === 0) return;
+        const matches = option.dataset.departmentId === selectedDepartment;
+        option.hidden = !matches;
+        option.disabled = !matches;
+        if (option.selected && matches) selectedHostIsValid = true;
+    });
+
+    if (!selectedHostIsValid) hostSelect.value = '';
+}
 
 function loadSlots() {
     const dept = deptSelect.value;
@@ -246,7 +407,13 @@ function loadSlots() {
     slotError.classList.add('hidden');
     timeInput.value = '';
 
-    fetch(`{{ route('appointments.slots') }}?department_id=${dept}&date=${date}`, {
+    const host = hostSelect.value;
+    const slotUrl = new URL({{ \Illuminate\Support\Js::from(route('appointments.slots')) }}, window.location.origin);
+    slotUrl.searchParams.set('department_id', dept);
+    slotUrl.searchParams.set('date', date);
+    if (host) slotUrl.searchParams.set('host_user_id', host);
+
+    fetch(slotUrl, {
         headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }
     })
     .then(r => r.json())
@@ -276,6 +443,7 @@ function loadSlots() {
 
             if (!slot.available) {
                 btn.disabled = true;
+                btn.title = slot.staff_unavailable ? 'Selected officer is unavailable' : 'This time is unavailable';
                 btn.className = 'py-2 px-3 text-xs rounded-lg bg-gray-100 text-gray-400 cursor-not-allowed line-through';
             } else {
                 btn.className = 'py-2 px-3 text-xs rounded-lg border border-blue-200 text-blue-700 hover:bg-blue-600 hover:text-white transition-colors font-medium';
@@ -309,10 +477,20 @@ function selectSlot(btn, time) {
     document.getElementById('step2-icon').className = 'step-done w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold';
 }
 
-deptSelect.addEventListener('change', loadSlots);
+deptSelect.addEventListener('change', () => {
+    filterHosts();
+    loadSlots();
+});
 dateInput.addEventListener('change', loadSlots);
+hostSelect.addEventListener('change', loadSlots);
+
+bookingForm.addEventListener('submit', () => {
+    submitButton.disabled = true;
+    submitButton.textContent = 'Submitting Appointment…';
+});
 
 // Trigger if old values exist
+filterHosts();
 if (deptSelect.value && dateInput.value) loadSlots();
 </script>
 

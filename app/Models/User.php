@@ -20,6 +20,7 @@ class User extends Authenticatable
         'designation',
         'is_active',
         'employee_id',
+        'email_verified_at',
     ];
 
     protected $hidden = [
@@ -53,6 +54,45 @@ class User extends Authenticatable
         return $this->hasMany(StaffAvailability::class);
     }
 
+    /** Officers whose calendars this secretary is authorized to coordinate. */
+    public function secretaryOfficers()
+    {
+        return $this->belongsToMany(
+            User::class,
+            'officer_secretary_assignments',
+            'secretary_id',
+            'officer_id'
+        )->withPivot(['assignment_type', 'is_active', 'valid_from', 'valid_until'])
+            ->withTimestamps();
+    }
+
+    /** Primary and backup secretaries assigned to this officer. */
+    public function officerSecretaries()
+    {
+        return $this->belongsToMany(
+            User::class,
+            'officer_secretary_assignments',
+            'officer_id',
+            'secretary_id'
+        )->withPivot(['assignment_type', 'is_active', 'valid_from', 'valid_until'])
+            ->withTimestamps();
+    }
+
+    public function authoredAppointmentNotes()
+    {
+        return $this->hasMany(AppointmentNote::class, 'author_id');
+    }
+
+    public function assignedFollowUps()
+    {
+        return $this->hasMany(AppointmentNote::class, 'recipient_id');
+    }
+
+    public function notificationPreference()
+    {
+        return $this->hasOne(NotificationPreference::class);
+    }
+
     // ── Helpers ──────────────────────────────────────────────────
 
     public function isAdmin(): bool
@@ -70,15 +110,58 @@ class User extends Authenticatable
         return $this->hasRole('receptionist');
     }
 
+    public function isSecretary(): bool
+    {
+        return $this->hasRole('secretary');
+    }
+
     public function isStaff(): bool
     {
         return $this->hasRole('staff');
+    }
+
+    /** IDs of officers currently covered by this secretary. */
+    public function activeOfficerIds(): array
+    {
+        return $this->secretaryOfficers()
+            ->wherePivot('is_active', true)
+            ->where(function ($query) {
+                $query->whereNull('officer_secretary_assignments.valid_from')
+                    ->orWhere('officer_secretary_assignments.valid_from', '<=', today());
+            })
+            ->where(function ($query) {
+                $query->whereNull('officer_secretary_assignments.valid_until')
+                    ->orWhere('officer_secretary_assignments.valid_until', '>=', today());
+            })
+            ->pluck('users.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    /** IDs of active secretaries currently authorized to coordinate this officer. */
+    public function activeSecretaryIds(): array
+    {
+        return $this->officerSecretaries()
+            ->where('users.is_active', true)
+            ->wherePivot('is_active', true)
+            ->where(function ($query) {
+                $query->whereNull('officer_secretary_assignments.valid_from')
+                    ->orWhere('officer_secretary_assignments.valid_from', '<=', today());
+            })
+            ->where(function ($query) {
+                $query->whereNull('officer_secretary_assignments.valid_until')
+                    ->orWhere('officer_secretary_assignments.valid_until', '>=', today());
+            })
+            ->pluck('users.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
     }
 
     /** Today's confirmed appointments for this staff member */
     public function todayAppointments()
     {
         return $this->appointments()
+            ->where('department_id', $this->department_id)
             ->whereDate('appointment_date', today())
             ->whereIn('status', ['confirmed', 'pending'])
             ->orderBy('appointment_time');

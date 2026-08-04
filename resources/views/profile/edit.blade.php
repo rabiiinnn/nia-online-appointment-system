@@ -19,10 +19,8 @@
                 </div>
             </div>
 
-            <div class="p-4 sm:p-8 bg-white shadow sm:rounded-lg">
-                <div class="max-w-xl">
-                    @include('profile.partials.delete-user-form')
-                </div>
+            <div class="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
+                Employee accounts and their audit history are retained for official records. Contact a system administrator if your access should be deactivated.
             </div>
         </div>
     </div>

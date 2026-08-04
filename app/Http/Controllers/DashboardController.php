@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Appointment;
+use App\Models\AppointmentNote;
 use App\Models\Department;
 use App\Models\Visitor;
 
@@ -15,17 +16,9 @@ class DashboardController extends Controller
         $departmentAdminDashboard = $user->isDepartmentAdmin() && ! $adminDashboard;
         $receptionistDashboard = $user->isReceptionist() && ! $adminDashboard && ! $departmentAdminDashboard;
         $departmentScopedDashboard = $departmentAdminDashboard || $receptionistDashboard;
-        $employeeDashboard = ! $adminDashboard && ! $departmentAdminDashboard;
-        $appointmentScope = Appointment::query()
-            ->when(! $adminDashboard, function ($query) use ($user, $departmentScopedDashboard) {
-                $query->where(function ($query) use ($user, $departmentScopedDashboard) {
-                    $query->where('user_id', $user->id);
-
-                    if ($departmentScopedDashboard && $user->department_id) {
-                        $query->orWhere('department_id', $user->department_id);
-                    }
-                });
-            });
+        $secretaryDashboard = $user->isSecretary() && ! $adminDashboard && ! $departmentScopedDashboard;
+        $employeeDashboard = $user->isStaff() && ! $adminDashboard && ! $departmentScopedDashboard && ! $secretaryDashboard;
+        $appointmentScope = Appointment::query()->accessibleBy($user);
 
         $stats = [
             'assigned_total' => (clone $appointmentScope)->count(),
@@ -40,33 +33,19 @@ class DashboardController extends Controller
                 ? (clone $appointmentScope)->distinct('visitor_id')->count('visitor_id')
                 : Visitor::count(),
             'total_departments' => Department::active()->count(),
+            'coordinated_officers' => $secretaryDashboard ? count($user->activeOfficerIds()) : 0,
+            'follow_up_pending' => AppointmentNote::where('recipient_id', $user->id)->whereNull('completed_at')->count(),
         ];
 
         $todayAppointments = Appointment::query()
-            ->when(! $adminDashboard, function ($query) use ($user, $departmentScopedDashboard) {
-                $query->where(function ($query) use ($user, $departmentScopedDashboard) {
-                    $query->where('user_id', $user->id);
-
-                    if ($departmentScopedDashboard && $user->department_id) {
-                        $query->orWhere('department_id', $user->department_id);
-                    }
-                });
-            })
+            ->accessibleBy($user)
             ->today()
             ->with(['visitor', 'department', 'staff'])
             ->orderBy('appointment_time')
             ->get();
 
         $recentAppointments = Appointment::query()
-            ->when(! $adminDashboard, function ($query) use ($user, $departmentScopedDashboard) {
-                $query->where(function ($query) use ($user, $departmentScopedDashboard) {
-                    $query->where('user_id', $user->id);
-
-                    if ($departmentScopedDashboard && $user->department_id) {
-                        $query->orWhere('department_id', $user->department_id);
-                    }
-                });
-            })
+            ->accessibleBy($user)
             ->with(['visitor', 'department', 'staff'])
             ->latest()
             ->limit(5)
@@ -79,6 +58,22 @@ class DashboardController extends Controller
             ->orderByDesc('month_count')
             ->get();
 
+        $followUps = AppointmentNote::with(['appointment.visitor', 'appointment.department', 'author'])
+            ->where('recipient_id', $user->id)
+            ->orderByRaw('completed_at is not null')
+            ->orderBy('due_date')
+            ->latest('created_at')
+            ->limit(8)
+            ->get();
+
+        $coordinatedOfficers = $secretaryDashboard
+            ? $user->secretaryOfficers()
+                ->wherePivot('is_active', true)
+                ->withCount(['appointments as upcoming_appointments_count' => fn ($query) => $query->upcoming()->whereIn('status', ['pending', 'confirmed', 'rescheduled'])])
+                ->orderBy('name')
+                ->get()
+            : collect();
+
         return view('dashboard', compact(
             'stats',
             'todayAppointments',
@@ -88,7 +83,10 @@ class DashboardController extends Controller
             'departmentAdminDashboard',
             'receptionistDashboard',
             'departmentScopedDashboard',
+            'secretaryDashboard',
             'employeeDashboard',
+            'followUps',
+            'coordinatedOfficers',
         ));
     }
 }

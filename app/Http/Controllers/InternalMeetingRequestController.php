@@ -3,13 +3,20 @@
 namespace App\Http\Controllers;
 
 use App\Models\Department;
+use App\Models\Holiday;
 use App\Models\InternalMeetingRequest;
 use App\Models\User;
+use App\Services\InternalRequestNotificationService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class InternalMeetingRequestController extends Controller
 {
+    public function __construct(private readonly InternalRequestNotificationService $notifications) {}
+
     public function index(Request $request)
     {
         $user = $request->user();
@@ -77,6 +84,7 @@ class InternalMeetingRequestController extends Controller
             'agenda' => ['required', 'string', 'max:1500'],
             'priority' => ['required', Rule::in(['normal', 'high', 'urgent'])],
         ]);
+        $this->ensureDateIsOpen($validated['meeting_date']);
 
         $internalRequest = InternalMeetingRequest::create([
             ...$validated,
@@ -96,6 +104,8 @@ class InternalMeetingRequestController extends Controller
             ]
         );
 
+        $this->notifications->requested($internalRequest->fresh(['requester', 'targetUser']), $request->user());
+
         return redirect()
             ->route('internal-requests.index', ['scope' => 'sent'])
             ->with('success', 'Internal meeting request sent successfully.');
@@ -110,8 +120,9 @@ class InternalMeetingRequestController extends Controller
             ->where('id', '!=', $internalRequest->target_user_id)
             ->orderBy('name')
             ->get();
+        $canManage = $this->canManageRequest($internalRequest, auth()->user());
 
-        return view('internal-requests.show', compact('internalRequest', 'employees'));
+        return view('internal-requests.show', compact('internalRequest', 'employees', 'canManage'));
     }
 
     public function updateStatus(Request $request, InternalMeetingRequest $internalRequest)
@@ -123,20 +134,53 @@ class InternalMeetingRequestController extends Controller
             'remarks' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $internalRequest->update([
-            'status' => $validated['status'],
-            'remarks' => $validated['remarks'] ?? $internalRequest->remarks,
-            'responded_by' => $request->user()->id,
-            'responded_at' => now(),
-        ]);
+        $internalRequest = DB::transaction(function () use ($internalRequest, $request, $validated) {
+            $lockedRequest = InternalMeetingRequest::whereKey($internalRequest->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $this->authorizeRequestManageable($lockedRequest, $request->user());
+            $this->ensureStatusTransition($lockedRequest, $validated['status']);
 
-        $this->recordActivity(
-            $internalRequest,
-            $validated['status'],
-            'Internal request '.str_replace('_', ' ', $validated['status']),
-            $validated['remarks'] ?? 'Status updated.',
-            $request->user(),
-            ['status' => $validated['status']]
+            if ($validated['status'] === 'accepted') {
+                if (! $lockedRequest->target_user_id || ! $lockedRequest->meeting_time) {
+                    throw ValidationException::withMessages([
+                        'status' => 'Assign the request to a specific employee and choose a generated meeting time before accepting it.',
+                    ]);
+                }
+
+                $department = Department::whereKey($lockedRequest->target_department_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                $lockedRequest->setRelation('targetDepartment', $department);
+                $this->ensureTargetScheduleIsAvailable(
+                    $lockedRequest,
+                    $lockedRequest->meeting_date->toDateString(),
+                    Carbon::parse($lockedRequest->meeting_time)->format('H:i')
+                );
+            }
+
+            $lockedRequest->update([
+                'status' => $validated['status'],
+                'remarks' => $validated['remarks'] ?? $lockedRequest->remarks,
+                'responded_by' => $request->user()->id,
+                'responded_at' => now(),
+            ]);
+
+            $this->recordActivity(
+                $lockedRequest,
+                $validated['status'],
+                'Internal request '.str_replace('_', ' ', $validated['status']),
+                $validated['remarks'] ?? 'Status updated.',
+                $request->user(),
+                ['status' => $validated['status']]
+            );
+
+            return $lockedRequest;
+        });
+
+        $this->notifications->statusChanged(
+            $internalRequest->fresh(['requester', 'targetUser']),
+            $request->user()
         );
 
         return back()->with('success', 'Internal request updated successfully.');
@@ -145,6 +189,7 @@ class InternalMeetingRequestController extends Controller
     public function forward(Request $request, InternalMeetingRequest $internalRequest)
     {
         $this->authorizeRequestManageable($internalRequest, $request->user());
+        $this->ensureRequestIsOpen($internalRequest);
 
         $validated = $request->validate([
             'target_user_id' => [
@@ -189,12 +234,18 @@ class InternalMeetingRequestController extends Controller
             ]
         );
 
+        $this->notifications->forwarded(
+            $internalRequest->fresh(['requester', 'targetUser']),
+            $request->user()
+        );
+
         return back()->with('success', 'Internal request forwarded successfully.');
     }
 
     public function reschedule(Request $request, InternalMeetingRequest $internalRequest)
     {
         $this->authorizeRequestManageable($internalRequest, $request->user());
+        $this->ensureRequestIsOpen($internalRequest);
 
         $validated = $request->validate([
             'meeting_date' => ['required', 'date', 'after_or_equal:today'],
@@ -202,28 +253,86 @@ class InternalMeetingRequestController extends Controller
             'remarks' => ['required', 'string', 'max:1000'],
         ]);
 
-        $internalRequest->update([
-            'meeting_date' => $validated['meeting_date'],
-            'meeting_time' => $validated['meeting_time'],
-            'status' => 'rescheduled',
-            'remarks' => $validated['remarks'],
-            'responded_by' => $request->user()->id,
-            'responded_at' => now(),
-        ]);
+        $internalRequest = DB::transaction(function () use ($internalRequest, $request, $validated) {
+            $lockedRequest = InternalMeetingRequest::whereKey($internalRequest->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $this->authorizeRequestManageable($lockedRequest, $request->user());
+            $this->ensureRequestIsOpen($lockedRequest);
 
-        $this->recordActivity(
-            $internalRequest,
-            'rescheduled',
-            'Internal request rescheduled',
-            $validated['remarks'],
-            $request->user(),
-            [
+            $department = Department::whereKey($lockedRequest->target_department_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $lockedRequest->setRelation('targetDepartment', $department);
+
+            $this->ensureDateIsOpen($validated['meeting_date']);
+            $this->ensureTargetScheduleIsAvailable(
+                $lockedRequest,
+                $validated['meeting_date'],
+                $validated['meeting_time']
+            );
+
+            $currentTime = $lockedRequest->meeting_time
+                ? Carbon::parse($lockedRequest->meeting_time)->format('H:i')
+                : null;
+            if ($lockedRequest->meeting_date->toDateString() === $validated['meeting_date']
+                && $currentTime === $validated['meeting_time']) {
+                throw ValidationException::withMessages([
+                    'meeting_time' => 'Choose a different meeting date or time.',
+                ]);
+            }
+
+            $lockedRequest->update([
                 'meeting_date' => $validated['meeting_date'],
                 'meeting_time' => $validated['meeting_time'],
-            ]
+                'status' => 'rescheduled',
+                'remarks' => $validated['remarks'],
+                'responded_by' => $request->user()->id,
+                'responded_at' => now(),
+            ]);
+
+            $this->recordActivity(
+                $lockedRequest,
+                'rescheduled',
+                'Internal request rescheduled',
+                $validated['remarks'],
+                $request->user(),
+                [
+                    'meeting_date' => $validated['meeting_date'],
+                    'meeting_time' => $validated['meeting_time'],
+                ]
+            );
+
+            return $lockedRequest;
+        });
+
+        $this->notifications->statusChanged(
+            $internalRequest->fresh(['requester', 'targetUser']),
+            $request->user()
         );
 
         return back()->with('success', 'Internal request rescheduled successfully.');
+    }
+
+    public function slots(Request $request, InternalMeetingRequest $internalRequest)
+    {
+        $this->authorizeRequestManageable($internalRequest, $request->user());
+        $this->ensureRequestIsOpen($internalRequest);
+
+        $validated = $request->validate([
+            'date' => ['required', 'date', 'after_or_equal:today'],
+        ]);
+        $this->ensureDateIsOpen($validated['date']);
+
+        $internalRequest->loadMissing('targetDepartment');
+        $slots = $internalRequest->targetDepartment->getAvailableSlots(
+            $validated['date'],
+            null,
+            $internalRequest->target_user_id,
+            $internalRequest->id
+        );
+
+        return response()->json(['slots' => $slots]);
     }
 
     private function scopeIncomingRequests($query, User $user): void
@@ -238,6 +347,10 @@ class InternalMeetingRequestController extends Controller
             if (($user->isDepartmentAdmin() || $user->isReceptionist()) && $user->department_id) {
                 $query->orWhere('target_department_id', $user->department_id);
             }
+
+            if ($user->isSecretary()) {
+                $query->orWhereIn('target_user_id', $user->activeOfficerIds() ?: [0]);
+            }
         });
     }
 
@@ -251,20 +364,91 @@ class InternalMeetingRequestController extends Controller
             return;
         }
 
+        if ($user->isSecretary() && in_array((int) $request->target_user_id, $user->activeOfficerIds(), true)) {
+            return;
+        }
+
         abort(403);
     }
 
     private function authorizeRequestManageable(InternalMeetingRequest $request, User $user): void
     {
-        if ($user->isAdmin() || $request->target_user_id === $user->id) {
-            return;
+        abort_unless($this->canManageRequest($request, $user), 403);
+    }
+
+    private function canManageRequest(InternalMeetingRequest $request, User $user): bool
+    {
+        if ($user->isAdmin() || (int) $request->target_user_id === (int) $user->id) {
+            return true;
         }
 
-        if (($user->isDepartmentAdmin() || $user->isReceptionist()) && $request->target_department_id === $user->department_id) {
-            return;
+        if (($user->isDepartmentAdmin() || $user->isReceptionist())
+            && (int) $request->target_department_id === (int) $user->department_id) {
+            return true;
         }
 
-        abort(403);
+        return $user->isSecretary()
+            && in_array((int) $request->target_user_id, $user->activeOfficerIds(), true);
+    }
+
+    private function ensureRequestIsOpen(InternalMeetingRequest $request): void
+    {
+        if (in_array($request->status, ['completed', 'rejected'], true)) {
+            throw ValidationException::withMessages([
+                'status' => 'A completed or rejected request cannot be changed.',
+            ]);
+        }
+    }
+
+    private function ensureStatusTransition(InternalMeetingRequest $request, string $newStatus): void
+    {
+        $allowed = match ($request->status) {
+            'pending', 'forwarded', 'rescheduled' => ['accepted', 'rejected'],
+            'accepted' => ['completed', 'rejected'],
+            default => [],
+        };
+
+        if (! in_array($newStatus, $allowed, true)) {
+            throw ValidationException::withMessages([
+                'status' => 'That decision is not valid for the request’s current status.',
+            ]);
+        }
+    }
+
+    private function ensureDateIsOpen(string $date): void
+    {
+        if (Carbon::parse($date)->isSaturday()) {
+            throw ValidationException::withMessages([
+                'meeting_date' => 'NIA is closed on Saturdays.',
+            ]);
+        }
+
+        $holiday = Holiday::active()->whereDate('holiday_date', $date)->first();
+        if ($holiday) {
+            throw ValidationException::withMessages([
+                'meeting_date' => "NIA is closed on {$holiday->name_en}.",
+            ]);
+        }
+    }
+
+    private function ensureTargetScheduleIsAvailable(
+        InternalMeetingRequest $request,
+        string $date,
+        string $time
+    ): void {
+        $request->loadMissing('targetDepartment');
+        $slot = collect($request->targetDepartment->getAvailableSlots(
+            $date,
+            null,
+            $request->target_user_id,
+            $request->id
+        ))->firstWhere('time', $time);
+
+        if (! $slot || ! $slot['available']) {
+            throw ValidationException::withMessages([
+                'meeting_time' => 'Choose one of the generated available meeting slots.',
+            ]);
+        }
     }
 
     private function recordActivity(

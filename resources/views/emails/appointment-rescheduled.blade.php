@@ -11,7 +11,13 @@
 
         <p>Your appointment has been rescheduled by NIA.</p>
 
-        <p>
+        @if(! empty($oldDate) && ! empty($oldTime))
+            <p style="color: #6b7280;">
+                <strong>Previous Schedule:</strong> {{ $oldDate }} at {{ $oldTime }}
+            </p>
+        @endif
+
+        <p style="background: #f5f3ff; border: 1px solid #ddd6fe; padding: 14px;">
             <strong>Appointment Code:</strong> {{ $appointment->appointment_code }}<br>
             <strong>Department:</strong> {{ $appointment->department->name }}<br>
             <strong>New Date:</strong> {{ $appointment->appointment_date->format('d M Y') }}<br>

@@ -4,32 +4,36 @@
     </x-slot>
 
     <div class="max-w-2xl mx-auto p-6">
-        <form method="POST" action="{{ route('admin.users.update', $user) }}">
+        <form method="POST" action="{{ route('admin.users.update', $user) }}"
+              x-data="{{ \Illuminate\Support\Js::from([
+                  'role' => $currentRole ?? old('role', $user->roles->first()?->name ?? 'staff'),
+                  'departmentId' => (string) old('department_id', $user->department_id),
+              ]) }}">
             @csrf
             @method('PUT')
 
             <div class="mb-4">
-                <label>Name</label>
-                <input type="text" name="name" value="{{ old('name', $user->name) }}" class="w-full border rounded p-2" required>
+                <label for="name">Name</label>
+                <input id="name" type="text" name="name" value="{{ old('name', $user->name) }}" autocomplete="name" class="w-full border rounded p-2" required>
                 @error('name') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
             </div>
 
             <div class="mb-4">
-                <label>Email</label>
-                <input type="email" name="email" value="{{ old('email', $user->email) }}" class="w-full border rounded p-2" required>
+                <label for="email">Email</label>
+                <input id="email" type="email" name="email" value="{{ old('email', $user->email) }}" autocomplete="username" class="w-full border rounded p-2" required>
                 @error('email') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
             </div>
 
             <div class="mb-4">
-                <label>Phone</label>
-                <input type="text" name="phone" value="{{ old('phone', $user->phone) }}" class="w-full border rounded p-2" placeholder="98XXXXXXXX">
+                <label for="phone">Phone</label>
+                <input id="phone" type="text" name="phone" value="{{ old('phone', $user->phone) }}" autocomplete="tel" class="w-full border rounded p-2" placeholder="98XXXXXXXX">
                 @error('phone') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
             </div>
 
             <div class="mb-4">
-                <label>New Password</label>
+                <label for="password">New Password</label>
                 <div x-data="{ showPassword: false }" class="relative">
-                    <input :type="showPassword ? 'text' : 'password'" name="password" class="w-full border rounded p-2 pr-12" placeholder="Leave blank to keep current password">
+                    <input id="password" :type="showPassword ? 'text' : 'password'" name="password" autocomplete="new-password" class="w-full border rounded p-2 pr-12" placeholder="Leave blank to keep current password">
                     <button type="button"
                             class="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                             @click="showPassword = ! showPassword"
@@ -50,9 +54,9 @@
             </div>
 
             <div class="mb-4">
-                <label>Access Level</label>
+                <label for="role">Access Level</label>
                 @php($currentRole = old('role', $user->roles->first()?->name ?? 'staff'))
-                <select name="role" class="w-full border rounded p-2" required>
+                <select id="role" name="role" x-model="role" class="w-full border rounded p-2" required>
                     <option value="">Select access level</option>
                     @foreach($roles as $role => $label)
                         <option value="{{ $role }}" @selected($currentRole === $role)>
@@ -65,8 +69,8 @@
             </div>
 
             <div class="mb-4">
-                <label>Department</label>
-                <select name="department_id" class="w-full border rounded p-2">
+                <label for="department_id">Department</label>
+                <select id="department_id" name="department_id" x-model="departmentId" class="w-full border rounded p-2">
                     <option value="">Select Department</option>
                     @foreach($departments as $department)
                         <option value="{{ $department->id }}" @selected(old('department_id', $user->department_id) == $department->id)>
@@ -80,14 +84,39 @@
                 @error('department_id') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
             </div>
 
+            @php($assignedOfficerIds = old('assigned_officer_ids', $user->secretaryOfficers->pluck('id')->all()))
+            <div x-show="role === 'secretary'" x-cloak class="mb-4 rounded-xl border border-indigo-200 bg-indigo-50 p-4">
+                <label for="assigned_officer_ids" class="font-medium text-indigo-950">Assigned Officer(s)</label>
+                <p class="mt-1 text-sm text-indigo-800">Access is limited to appointments owned by these officers.</p>
+                <select id="assigned_officer_ids" name="assigned_officer_ids[]" multiple size="6"
+                        class="mt-3 w-full rounded-lg border-indigo-200 bg-white p-2"
+                        :required="role === 'secretary'">
+                    @foreach($officers as $officer)
+                        <option value="{{ $officer->id }}"
+                                :disabled="departmentId !== '{{ (string) $officer->department_id }}'"
+                                @selected(in_array($officer->id, $assignedOfficerIds))>
+                            {{ $officer->name }} — {{ $officer->designation ?: 'Officer' }} ({{ $officer->department?->name }})
+                        </option>
+                    @endforeach
+                </select>
+                @error('assigned_officer_ids') <p class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+
+                @php($savedAssignmentType = $user->secretaryOfficers->first()?->pivot?->assignment_type ?? 'primary')
+                <label for="assignment_type" class="mt-4 block text-sm font-medium text-indigo-950">Coverage</label>
+                <select id="assignment_type" name="assignment_type" class="mt-1 w-full rounded-lg border-indigo-200 bg-white p-2">
+                    <option value="primary" @selected(old('assignment_type', $savedAssignmentType) === 'primary')>Primary secretary</option>
+                    <option value="backup" @selected(old('assignment_type', $savedAssignmentType) === 'backup')>Backup secretary</option>
+                </select>
+            </div>
+
             <div class="mb-4">
-                <label>Position / Designation</label>
-                <input type="text" name="designation" value="{{ old('designation', $user->designation) }}" class="w-full border rounded p-2" placeholder="Secretary, Section Officer, IT Officer" required>
+                <label for="designation">Position / Designation</label>
+                <input id="designation" type="text" name="designation" value="{{ old('designation', $user->designation) }}" class="w-full border rounded p-2" placeholder="Secretary, Section Officer, IT Officer" required>
                 @error('designation') <p class="text-sm text-red-600 mt-1">{{ $message }}</p> @enderror
             </div>
 
             <div class="mb-4 rounded border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">
-                Super admin can reset the password here because this demo system does not use public forgot-password email flow yet.
+                Administrators may issue a temporary password through an approved channel. The employee should change it immediately after signing in.
             </div>
 
             <label class="mb-6 flex items-center gap-2">

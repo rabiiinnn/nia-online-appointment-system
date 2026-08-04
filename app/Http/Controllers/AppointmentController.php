@@ -3,15 +3,19 @@
 namespace App\Http\Controllers;
 
 use App\Models\Appointment;
+use App\Models\AppointmentNote;
 use App\Models\Department;
 use App\Models\Holiday;
 use App\Models\User;
 use App\Models\Visitor;
+use App\Services\AppointmentNotificationService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -20,14 +24,26 @@ use Throwable;
 
 class AppointmentController extends Controller
 {
+    public function __construct(private readonly AppointmentNotificationService $appointmentNotifications) {}
+
     // ── Public: Booking (no auth) ─────────────────────────────────
 
     /** Step 1: Show booking form */
-    public function book()
+    public function book(Request $request)
     {
-        $departments = Department::active()->orderBy('name')->get();
+        $this->ensureProductionCaptchaIsReady();
 
-        return view('appointments.book', compact('departments'));
+        $departments = Department::active()->orderBy('name')->get();
+        $hosts = User::with('department')
+            ->where('is_active', true)
+            ->whereNotNull('department_id')
+            ->whereHas('roles', fn ($query) => $query->whereIn('name', ['staff', 'department_admin']))
+            ->orderBy('name')
+            ->get();
+        $recaptchaSiteKey = $this->recaptchaSiteKey();
+        $captcha = $recaptchaSiteKey ? null : $this->createBookingCaptcha($request);
+
+        return view('appointments.book', compact('departments', 'hosts', 'captcha', 'recaptchaSiteKey'));
     }
 
     /** Step 2: Get available slots for selected department + date (AJAX) */
@@ -35,16 +51,18 @@ class AppointmentController extends Controller
     {
         $request->validate([
             'department_id' => 'required|exists:departments,id',
+            'host_user_id' => ['nullable', 'exists:users,id'],
             'date' => 'required|date|after_or_equal:today',
         ]);
 
         $department = Department::active()->findOrFail($request->department_id);
+        $hostUserId = $this->validatedHostId($request->input('host_user_id'), $department->id);
 
         if ($message = $this->closedDateMessage($request->date)) {
             return response()->json(['slots' => [], 'message' => $message]);
         }
 
-        $slots = $department->getAvailableSlots($request->date);
+        $slots = $department->getAvailableSlots($request->date, null, $hostUserId);
 
         return response()->json(['slots' => $slots]);
     }
@@ -52,7 +70,17 @@ class AppointmentController extends Controller
     /** Step 3: Submit booking */
     public function store(Request $request)
     {
-        $validated = $request->validate([
+        $this->ensureProductionCaptchaIsReady();
+
+        $captchaEnabled = (bool) config('appointments.booking.captcha_enabled', true);
+        $usesRecaptcha = $captchaEnabled && $this->recaptchaIsConfigured();
+        $captchaIsValid = ! $captchaEnabled || $usesRecaptcha || $this->consumeBookingCaptcha(
+            $request,
+            (string) $request->input('captcha_token'),
+            (string) $request->input('captcha_answer')
+        );
+
+        $rules = [
             'full_name' => 'required|string|max:100',
             'phone' => ['required', 'string', 'regex:/^9[678]\d{8}$/'],
             'email' => 'required|email|max:100',
@@ -60,36 +88,97 @@ class AppointmentController extends Controller
             'company_name' => 'nullable|string|max:100',
             'address' => 'nullable|string|max:200',
             'department_id' => 'required|exists:departments,id',
+            'host_user_id' => [
+                'nullable',
+                'exists:users,id',
+                function ($attribute, $value, $fail) use ($request) {
+                    if (! $value) {
+                        return;
+                    }
+
+                    $validHost = User::whereKey($value)
+                        ->where('is_active', true)
+                        ->where('department_id', $request->department_id)
+                        ->whereHas('roles', fn ($query) => $query->whereIn('name', ['staff', 'department_admin']))
+                        ->exists();
+
+                    if (! $validHost) {
+                        $fail('Please choose an active meeting host from the selected department.');
+                    }
+                },
+            ],
             'appointment_date' => 'required|date|after_or_equal:today',
             'appointment_time' => 'required|date_format:H:i',
             'purpose' => 'required|string|max:500',
             'agenda' => 'required|string|max:1000',
+            'privacy_acknowledged' => ['accepted'],
+        ];
+
+        if ($usesRecaptcha) {
+            $rules['g-recaptcha-response'] = ['required', 'string', 'max:4096'];
+        } elseif ($captchaEnabled) {
+            $rules['captcha_token'] = ['required', 'string', 'size:40'];
+            $rules['captcha_answer'] = [
+                'required',
+                'integer',
+                function (string $attribute, mixed $value, $fail) use ($captchaIsValid) {
+                    if (! $captchaIsValid) {
+                        $fail('The human verification answer is incorrect or has expired. Please try the new question.');
+                    }
+                },
+            ];
+        }
+
+        $validated = $request->validate($rules, [
+            'captcha_answer.required' => 'Please answer the human verification question.',
+            'captcha_token.required' => 'The human verification question is missing. Please reload the booking page.',
+            'g-recaptcha-response.required' => 'Please complete the “I’m not a robot” verification.',
         ]);
+
+        if ($usesRecaptcha) {
+            $this->verifyRecaptcha($validated['g-recaptcha-response'], $request->ip());
+        }
+
+        $this->ensurePhoneCanBook($validated['phone']);
 
         $department = Department::active()->findOrFail($validated['department_id']);
         $this->ensureDateIsOpen($validated['appointment_date']);
         $this->ensureSlotIsAvailable(
             $department,
             $validated['appointment_date'],
-            $validated['appointment_time']
+            $validated['appointment_time'],
+            isset($validated['host_user_id']) ? (int) $validated['host_user_id'] : null
         );
 
         DB::transaction(function () use ($validated, &$appointment) {
-            // Find or create visitor by phone
-            $visitor = Visitor::firstOrCreate(
-                ['phone' => $validated['phone']],
-                [
-                    'full_name' => $validated['full_name'],
-                    'email' => $validated['email'] ?? null,
-                    'citizenship_no' => $validated['citizenship_no'] ?? null,
-                    'company_name' => $validated['company_name'] ?? null,
-                    'address' => $validated['address'] ?? null,
-                ]
+            $lockedDepartment = Department::whereKey($validated['department_id'])
+                ->lockForUpdate()
+                ->firstOrFail();
+            $this->ensureSlotIsAvailable(
+                $lockedDepartment,
+                $validated['appointment_date'],
+                $validated['appointment_time'],
+                isset($validated['host_user_id']) ? (int) $validated['host_user_id'] : null
             );
+
+            // Keep an appointment-time snapshot instead of silently reusing or
+            // overwriting personal details from an earlier visit with this phone.
+            $visitor = Visitor::create([
+                'phone' => $validated['phone'],
+                'full_name' => $validated['full_name'],
+                'email' => $validated['email'] ?? null,
+                'citizenship_no' => $validated['citizenship_no'] ?? null,
+                'company_name' => $validated['company_name'] ?? null,
+                'address' => $validated['address'] ?? null,
+            ]);
 
             $slotAlreadyBooked = Appointment::where('department_id', $validated['department_id'])
                 ->whereDate('appointment_date', $validated['appointment_date'])
                 ->where('appointment_time', $validated['appointment_time'])
+                ->when(
+                    ! empty($validated['host_user_id']),
+                    fn ($query) => $query->where('user_id', $validated['host_user_id'])
+                )
                 ->whereNotIn('status', ['cancelled', 'no_show'])
                 ->exists();
 
@@ -102,6 +191,7 @@ class AppointmentController extends Controller
             $appointment = Appointment::create([
                 'visitor_id' => $visitor->id,
                 'department_id' => $validated['department_id'],
+                'user_id' => $validated['host_user_id'] ?? null,
                 'appointment_date' => $validated['appointment_date'],
                 'appointment_time' => $validated['appointment_time'],
                 'purpose' => $validated['purpose'],
@@ -119,7 +209,10 @@ class AppointmentController extends Controller
             );
         });
 
+        RateLimiter::hit($this->bookingPhoneRateLimitKey($validated['phone']), 86400);
+
         $appointment->load(['visitor', 'department']);
+        $this->appointmentNotifications->requested($appointment);
         $this->sendVisitorMailAfterResponse(
             $appointment,
             'emails.appointment-requested',
@@ -129,8 +222,14 @@ class AppointmentController extends Controller
             'The appointment was saved, but the request received email could not be sent.'
         );
 
+        $confirmationUrl = URL::temporarySignedRoute(
+            'appointments.confirmation',
+            now()->addMinutes(30),
+            ['code' => $appointment->appointment_code]
+        );
+
         return redirect()
-            ->route('appointments.confirmation', $appointment->appointment_code)
+            ->to($confirmationUrl)
             ->with('success', 'Appointment request submitted. Please save your appointment code. Email notification will be sent shortly.');
     }
 
@@ -141,7 +240,9 @@ class AppointmentController extends Controller
             ->with(['visitor', 'department'])
             ->firstOrFail();
 
-        return view('appointments.confirmation', compact('appointment'));
+        $trackingUrl = $this->trackingUrl($appointment);
+
+        return view('appointments.confirmation', compact('appointment', 'trackingUrl'));
     }
 
     /** Public: check appointment status by code */
@@ -150,7 +251,11 @@ class AppointmentController extends Controller
         $appointment = null;
         $trackingErrors = collect();
 
-        if ($request->filled('code') && $request->filled('phone')) {
+        if ($request->hasValidSignature() && $request->filled('code')) {
+            $appointment = Appointment::with(['visitor', 'department'])
+                ->where('appointment_code', $request->string('code'))
+                ->first();
+        } elseif ($request->filled('code') && $request->filled('phone')) {
             $validator = Validator::make($request->only(['code', 'phone']), [
                 'code' => 'required|string|max:20',
                 'phone' => ['required', 'string', 'regex:/^9[678]\d{8}$/'],
@@ -190,7 +295,7 @@ class AppointmentController extends Controller
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
-        if ($request->filled('department_id') && ! $user->isDepartmentAdmin()) {
+        if ($request->filled('department_id') && $user->isAdmin()) {
             $query->where('department_id', $request->department_id);
         }
         if ($request->filled('date')) {
@@ -208,10 +313,11 @@ class AppointmentController extends Controller
 
         $appointments = $query->paginate(20)->withQueryString();
         $departments = Department::active()
-            ->when($user->isDepartmentAdmin(), fn ($query) => $query->where('id', $user->department_id))
+            ->when(! $user->isAdmin(), fn ($query) => $query->where('id', $user->department_id))
             ->get();
+        $canFilterDepartments = $user->isAdmin();
 
-        return view('admin.appointments.index', compact('appointments', 'departments'));
+        return view('admin.appointments.index', compact('appointments', 'departments', 'canFilterDepartments'));
     }
 
     public function show(Appointment $appointment)
@@ -225,12 +331,35 @@ class AppointmentController extends Controller
         $appointment->load([
             'visitor',
             'department',
-            'staff',
+            'staff.officerSecretaries',
+            'creator',
             'rescheduledFrom',
             'activities.actor',
+            'meetingNotes.author',
+            'meetingNotes.recipient',
         ]);
 
-        return view('admin.appointments.show', compact('appointment'));
+        $visibleMeetingNotes = $appointment->meetingNotes
+            ->filter(fn (AppointmentNote $note) => $note->isVisibleTo($user, $appointment));
+        $visibleActivities = $appointment->activities->filter(function ($activity) use ($appointment, $user) {
+            $visibility = $activity->metadata['visibility'] ?? null;
+
+            if ($visibility === 'officer_private') {
+                return (int) $appointment->user_id === (int) $user->id;
+            }
+
+            if ($user->isReceptionist() && $visibility === 'internal') {
+                return false;
+            }
+
+            return true;
+        });
+        $followUpRecipients = User::where('is_active', true)
+            ->where('department_id', $appointment->department_id)
+            ->orderBy('name')
+            ->get();
+
+        return view('admin.appointments.show', compact('appointment', 'visibleMeetingNotes', 'visibleActivities', 'followUpRecipients'));
     }
 
     public function verify(Request $request)
@@ -311,6 +440,7 @@ class AppointmentController extends Controller
         $appointment->update([
             'user_id' => $request->user_id,
             'approval_token' => Str::random(64),
+            'officer_reviewed_at' => null,
         ]);
 
         $officer = User::findOrFail($request->user_id);
@@ -327,6 +457,8 @@ class AppointmentController extends Controller
                 'remarks' => $request->remarks,
             ]
         );
+
+        $this->appointmentNotifications->assigned($appointment->fresh(['staff.officerSecretaries']), $request->user());
 
         $reviewUrl = URL::temporarySignedRoute(
             'officer.review',
@@ -373,30 +505,41 @@ class AppointmentController extends Controller
 
     public function forward(Appointment $appointment)
     {
+        $user = auth()->user();
         $this->authorizeAppointmentForward($appointment);
         $this->ensureAppointmentStatus($appointment, ['pending', 'confirmed', 'rescheduled']);
 
         $appointment->load(['visitor', 'department', 'staff']);
         $departments = Department::active()
             ->when(
-                auth()->user()->isDepartmentAdmin() || auth()->user()->isReceptionist(),
-                fn ($query) => $query->where('id', auth()->user()->department_id)
+                ! $user->isAdmin(),
+                fn ($query) => $query->where('id', $user->department_id)
             )
             ->orderBy('name')
             ->get();
         $selectedDepartmentId = request('department_id', old('department_id', $appointment->department_id));
-        if (auth()->user()->isDepartmentAdmin() || auth()->user()->isReceptionist()) {
-            $selectedDepartmentId = auth()->user()->department_id;
+        if (! $user->isAdmin()) {
+            $selectedDepartmentId = $user->department_id;
         }
         $users = $this->forwardableUsers($appointment, $selectedDepartmentId)->get();
+        $canTransferDepartment = $user->isAdmin();
 
-        return view('admin.appointments.forward', compact('appointment', 'departments', 'selectedDepartmentId', 'users'));
+        return view('admin.appointments.forward', compact('appointment', 'departments', 'selectedDepartmentId', 'users', 'canTransferDepartment'));
     }
 
     public function forwardStore(Request $request, Appointment $appointment)
     {
         $this->authorizeAppointmentForward($appointment);
         $this->ensureAppointmentStatus($appointment, ['pending', 'confirmed', 'rescheduled']);
+
+        if (! $request->user()->isAdmin()) {
+            abort_unless(
+                $request->user()->department_id !== null
+                && (int) $appointment->department_id === (int) $request->user()->department_id
+                && (int) $request->input('department_id') === (int) $request->user()->department_id,
+                403
+            );
+        }
 
         $request->validate([
             'department_id' => ['required', 'exists:departments,id'],
@@ -416,10 +559,6 @@ class AppointmentController extends Controller
             'remarks' => 'required|string|max:1000',
         ]);
 
-        if ($request->user()->isDepartmentAdmin() || $request->user()->isReceptionist()) {
-            abort_unless((int) $request->department_id === (int) $request->user()->department_id, 403);
-        }
-
         $appointment->load(['visitor', 'staff', 'department']);
         $previousOfficer = $appointment->staff;
         $newOfficer = User::findOrFail($request->user_id);
@@ -428,6 +567,7 @@ class AppointmentController extends Controller
             'user_id' => $newOfficer->id,
             'department_id' => $request->department_id,
             'approval_token' => in_array($appointment->status, ['pending', 'rescheduled'], true) ? Str::random(64) : null,
+            'officer_reviewed_at' => null,
         ]);
 
         $this->recordActivity(
@@ -446,6 +586,8 @@ class AppointmentController extends Controller
                 'to_department_name' => $newOfficer->department?->name,
             ]
         );
+
+        $this->appointmentNotifications->forwarded($appointment->fresh(['staff.officerSecretaries']), $request->user());
 
         $reviewUrl = in_array($appointment->status, ['pending', 'rescheduled'], true)
             ? URL::temporarySignedRoute(
@@ -503,6 +645,14 @@ class AppointmentController extends Controller
         return view('admin.appointments.reschedule', compact('appointment'));
     }
 
+    public function rescheduleSlots(Request $request, Appointment $appointment)
+    {
+        $this->authorizeAppointmentReschedule($appointment);
+        $this->ensureAppointmentStatus($appointment, ['pending', 'confirmed', 'rescheduled']);
+
+        return $this->rescheduleSlotsResponse($request, $appointment);
+    }
+
     public function rescheduleStore(Request $request, Appointment $appointment)
     {
         $this->authorizeAppointmentReschedule($appointment);
@@ -514,90 +664,55 @@ class AppointmentController extends Controller
             'reason' => 'required|string|max:1000',
         ]);
 
-        $appointment->load(['department']);
-        $this->ensureDateIsOpen($validated['appointment_date']);
-        $this->ensureSlotIsAvailableForAppointment(
-            $appointment,
-            $validated['appointment_date'],
-            $validated['appointment_time']
-        );
-
-        $oldDate = $appointment->appointment_date->format('d M Y');
-        $oldTime = Carbon::parse($appointment->appointment_time)->format('h:i A');
-
-        $appointment->update([
-            'appointment_date' => $validated['appointment_date'],
-            'appointment_time' => $validated['appointment_time'],
-            'status' => 'rescheduled',
-            'notes' => trim(($appointment->notes ? $appointment->notes."\n\n" : '').'Reschedule reason: '.$validated['reason']),
-        ]);
-
-        $newDate = Carbon::parse($validated['appointment_date'])->format('d M Y');
-        $newTime = Carbon::parse($validated['appointment_time'])->format('h:i A');
-
-        $this->recordActivity(
-            $appointment,
-            'rescheduled',
-            'Appointment rescheduled',
-            $validated['reason'],
-            $request->user(),
-            [
-                'old_date' => $oldDate,
-                'old_time' => $oldTime,
-                'new_date' => $newDate,
-                'new_time' => $newTime,
-            ]
-        );
-
-        if ($appointment->visitor?->email) {
-            $emailSent = $this->sendVisitorMail(
-                $appointment,
-                'emails.appointment-rescheduled',
-                "[NIA] Appointment Rescheduled - {$appointment->appointment_code}",
-                [
-                    'reason' => $validated['reason'],
-                    'trackingUrl' => $this->trackingUrl($appointment),
-                ]
-            );
-
-            if (! $emailSent) {
-                $this->recordActivity(
-                    $appointment,
-                    'email_failed',
-                    'Visitor reschedule email failed',
-                    'The appointment was rescheduled, but the visitor email could not be sent.',
-                    $request->user(),
-                    ['visitor_email' => $appointment->visitor->email]
-                );
-            }
-        }
+        $result = $this->performReschedule($appointment, $validated, $request->user());
 
         return redirect()
             ->route('admin.appointments.show', $appointment)
             ->with(
-                isset($emailSent) && ! $emailSent ? 'warning' : 'success',
-                isset($emailSent) && ! $emailSent
-                    ? "Appointment rescheduled to {$newDate} at {$newTime}, but visitor email could not be sent."
-                    : "Appointment rescheduled to {$newDate} at {$newTime} and visitor notified."
+                ! $result['email_sent'] ? 'warning' : 'success',
+                ! $result['email_sent']
+                    ? "Appointment rescheduled to {$result['new_date']} at {$result['new_time']}, but visitor email could not be sent."
+                    : ($result['visitor_has_email']
+                        ? "Appointment rescheduled to {$result['new_date']} at {$result['new_time']} and visitor notified."
+                        : "Appointment rescheduled to {$result['new_date']} at {$result['new_time']}. No visitor email is available, so please notify them manually.")
             );
     }
 
     public function confirm(Request $request, Appointment $appointment)
     {
         $this->authorizeAppointmentDecision($appointment, $request->user(), 'confirm appointments');
-        $this->ensureAppointmentStatus($appointment, ['pending', 'rescheduled']);
 
         $validated = $request->validate([
             'remarks' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $appointment->confirm();
+        $appointment = DB::transaction(function () use ($appointment, $request, $validated) {
+            $lockedAppointment = Appointment::with(['visitor', 'staff'])
+                ->whereKey($appointment->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $this->authorizeAppointmentDecision($lockedAppointment, $request->user(), 'confirm appointments');
+            $this->ensureAppointmentStatus($lockedAppointment, ['pending', 'rescheduled']);
+            $lockedAppointment->confirm();
 
-        $this->recordActivity(
-            $appointment,
-            'confirmed',
+            $this->recordActivity(
+                $lockedAppointment,
+                'confirmed',
+                'Appointment confirmed',
+                $validated['remarks'] ?? 'Appointment was confirmed.',
+                $request->user()
+            );
+
+            return $lockedAppointment;
+        });
+
+        $this->appointmentNotifications->statusChanged(
+            $appointment->fresh(['staff.officerSecretaries']),
+            'appointment_confirmed',
             'Appointment confirmed',
-            $validated['remarks'] ?? 'Appointment was confirmed.',
+            "Appointment {$appointment->appointment_code} has been confirmed.",
+            'action',
+            true,
             $request->user()
         );
 
@@ -636,16 +751,35 @@ class AppointmentController extends Controller
     public function cancel(Request $request, Appointment $appointment)
     {
         $this->authorizeAppointmentDecision($appointment, $request->user(), 'cancel appointments');
-        $this->ensureAppointmentStatus($appointment, ['pending', 'confirmed', 'rescheduled']);
         $validated = $request->validate(['reason' => 'required|string|max:1000']);
 
-        $appointment->cancel($validated['reason']);
+        $appointment = DB::transaction(function () use ($appointment, $request, $validated) {
+            $lockedAppointment = Appointment::with(['visitor', 'staff'])
+                ->whereKey($appointment->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $this->authorizeAppointmentDecision($lockedAppointment, $request->user(), 'cancel appointments');
+            $this->ensureAppointmentStatus($lockedAppointment, ['pending', 'confirmed', 'rescheduled']);
+            $lockedAppointment->cancel($validated['reason']);
 
-        $this->recordActivity(
-            $appointment,
-            'cancelled',
+            $this->recordActivity(
+                $lockedAppointment,
+                'cancelled',
+                'Appointment cancelled',
+                $validated['reason'],
+                $request->user()
+            );
+
+            return $lockedAppointment;
+        });
+
+        $this->appointmentNotifications->statusChanged(
+            $appointment->fresh(['staff.officerSecretaries']),
+            'appointment_cancelled',
             'Appointment cancelled',
-            $validated['reason'],
+            "Appointment {$appointment->appointment_code} has been cancelled.",
+            'urgent',
+            true,
             $request->user()
         );
 
@@ -679,17 +813,37 @@ class AppointmentController extends Controller
 
     public function markComplete(Appointment $appointment)
     {
-        abort_unless(auth()->user()->can('mark complete appointments'), 403);
-        $this->authorizeAppointmentManagedByUser($appointment, auth()->user());
-        $this->ensureAppointmentStatus($appointment, ['confirmed']);
-        $appointment->markCompleted();
+        $user = auth()->user();
+        abort_unless($user->can('mark complete appointments'), 403);
+        $this->authorizeAppointmentManagedByUser($appointment, $user);
 
-        $this->recordActivity(
-            $appointment,
-            'completed',
+        $appointment = DB::transaction(function () use ($appointment, $user) {
+            $lockedAppointment = Appointment::whereKey($appointment->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $this->authorizeAppointmentManagedByUser($lockedAppointment, $user);
+            $this->ensureAppointmentStatus($lockedAppointment, ['confirmed']);
+            $lockedAppointment->markCompleted();
+
+            $this->recordActivity(
+                $lockedAppointment,
+                'completed',
+                'Appointment completed',
+                'Appointment was marked completed.',
+                $user
+            );
+
+            return $lockedAppointment;
+        });
+
+        $this->appointmentNotifications->statusChanged(
+            $appointment->fresh(['staff.officerSecretaries']),
+            'appointment_completed',
             'Appointment completed',
-            'Appointment was marked completed.',
-            auth()->user()
+            "Appointment {$appointment->appointment_code} was marked completed.",
+            'information',
+            false,
+            $user
         );
 
         return back()->with('success', 'Appointment marked as completed.');
@@ -697,17 +851,37 @@ class AppointmentController extends Controller
 
     public function markNoShow(Appointment $appointment)
     {
-        abort_unless(auth()->user()->can('mark no-show appointments'), 403);
-        $this->authorizeAppointmentManagedByUser($appointment, auth()->user());
-        $this->ensureAppointmentStatus($appointment, ['confirmed']);
-        $appointment->markNoShow();
+        $user = auth()->user();
+        abort_unless($user->can('mark no-show appointments'), 403);
+        $this->authorizeAppointmentManagedByUser($appointment, $user);
 
-        $this->recordActivity(
-            $appointment,
-            'no_show',
-            'Marked no-show',
-            'Visitor did not attend the appointment.',
-            auth()->user()
+        $appointment = DB::transaction(function () use ($appointment, $user) {
+            $lockedAppointment = Appointment::whereKey($appointment->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $this->authorizeAppointmentManagedByUser($lockedAppointment, $user);
+            $this->ensureAppointmentStatus($lockedAppointment, ['confirmed']);
+            $lockedAppointment->markNoShow();
+
+            $this->recordActivity(
+                $lockedAppointment,
+                'no_show',
+                'Marked no-show',
+                'Visitor did not attend the appointment.',
+                $user
+            );
+
+            return $lockedAppointment;
+        });
+
+        $this->appointmentNotifications->statusChanged(
+            $appointment->fresh(['staff.officerSecretaries']),
+            'appointment_no_show',
+            'Visitor marked as no-show',
+            "Appointment {$appointment->appointment_code} was marked as a no-show.",
+            'action',
+            true,
+            $user
         );
 
         return back()->with('success', 'Appointment marked as no-show.');
@@ -716,8 +890,12 @@ class AppointmentController extends Controller
     /** Walk-in registration by receptionist */
     public function walkin()
     {
-        abort_unless(auth()->user()->can('create appointments'), 403);
-        $departments = Department::active()->orderBy('name')->get();
+        $user = auth()->user();
+        abort_unless($user->can('create appointments'), 403);
+        $departments = Department::active()
+            ->when(! $user->isAdmin(), fn ($query) => $query->where('id', $user->department_id))
+            ->orderBy('name')
+            ->get();
 
         return view('admin.appointments.walkin', compact('departments'));
     }
@@ -736,6 +914,14 @@ class AppointmentController extends Controller
             'agenda' => 'nullable|string|max:1000',
         ]);
 
+        if (! $request->user()->isAdmin()) {
+            abort_unless(
+                $request->user()->department_id !== null
+                && (int) $validated['department_id'] === (int) $request->user()->department_id,
+                403
+            );
+        }
+
         $department = Department::active()->findOrFail($validated['department_id']);
         $appointmentDate = today()->toDateString();
 
@@ -743,14 +929,16 @@ class AppointmentController extends Controller
         $this->ensureSlotIsAvailable($department, $appointmentDate, $validated['appointment_time']);
 
         DB::transaction(function () use ($validated, $appointmentDate, &$appointment) {
+            $lockedDepartment = Department::whereKey($validated['department_id'])
+                ->lockForUpdate()
+                ->firstOrFail();
+            $this->ensureSlotIsAvailable($lockedDepartment, $appointmentDate, $validated['appointment_time']);
 
-            $visitor = Visitor::firstOrCreate(
-                ['phone' => $validated['phone']],
-                [
-                    'full_name' => $validated['full_name'],
-                    'email' => $validated['email'] ?? null,
-                ]
-            );
+            $visitor = Visitor::create([
+                'phone' => $validated['phone'],
+                'full_name' => $validated['full_name'],
+                'email' => $validated['email'] ?? null,
+            ]);
 
             $slotAlreadyBooked = Appointment::where('department_id', $validated['department_id'])
                 ->whereDate('appointment_date', $appointmentDate)
@@ -767,11 +955,13 @@ class AppointmentController extends Controller
             $appointment = Appointment::create([
                 'visitor_id' => $visitor->id,
                 'department_id' => $validated['department_id'],
+                'created_by' => auth()->id(),
                 'appointment_date' => $appointmentDate,
                 'appointment_time' => $validated['appointment_time'],
                 'purpose' => $validated['purpose'],
                 'agenda' => $validated['agenda'] ?? null,
                 'status' => 'confirmed',
+                'source' => 'walk_in',
                 'confirmed_at' => now(),
                 'notes' => 'Walk-in registration',
             ]);
@@ -794,9 +984,357 @@ class AppointmentController extends Controller
             );
         });
 
+        $this->appointmentNotifications->statusChanged(
+            $appointment->fresh(['staff.officerSecretaries']),
+            'walk_in_registered',
+            'Walk-in visitor registered',
+            "Walk-in appointment {$appointment->appointment_code} has been registered.",
+            'action',
+            true,
+            $request->user()
+        );
+
         return redirect()
             ->route('admin.appointments.show', $appointment)
             ->with('success', "Walk-in registered: {$appointment->appointment_code}");
+    }
+
+    /** Register a future appointment that a director/officer already authorized. */
+    public function manual()
+    {
+        $user = auth()->user();
+        abort_unless($user->can('create appointments'), 403);
+
+        $departments = Department::active()
+            ->when(! $user->isAdmin(), fn ($query) => $query->where('id', $user->department_id))
+            ->orderBy('name')
+            ->get();
+        $hosts = User::with('department')
+            ->where('is_active', true)
+            ->whereNotNull('department_id')
+            ->whereHas('roles', fn ($query) => $query->whereIn('name', ['staff', 'department_admin']))
+            ->when(! $user->isAdmin(), fn ($query) => $query->where('department_id', $user->department_id))
+            ->when($user->isSecretary(), fn ($query) => $query->whereIn('id', $user->activeOfficerIds() ?: [0]))
+            ->orderBy('name')
+            ->get();
+
+        return view('admin.appointments.manual', compact('departments', 'hosts'));
+    }
+
+    public function manualSlots(Request $request)
+    {
+        $user = $request->user();
+        abort_unless($user->can('create appointments'), 403);
+
+        $validated = $request->validate([
+            'department_id' => ['required', 'exists:departments,id'],
+            'host_user_id' => ['nullable', 'exists:users,id'],
+            'date' => ['required', 'date', 'after_or_equal:today'],
+        ]);
+
+        if (! $user->isAdmin()) {
+            abort_unless(
+                $user->department_id !== null
+                && (int) $validated['department_id'] === (int) $user->department_id,
+                403
+            );
+        }
+
+        $department = Department::active()->findOrFail($validated['department_id']);
+        $hostUserId = $this->validatedHostId($validated['host_user_id'] ?? null, $department->id);
+
+        if ($message = $this->closedDateMessage($validated['date'])) {
+            return response()->json(['slots' => [], 'message' => $message]);
+        }
+
+        return response()->json(['slots' => $department->getAvailableSlots($validated['date'], null, $hostUserId)]);
+    }
+
+    public function manualStore(Request $request)
+    {
+        $user = $request->user();
+        abort_unless($user->can('create appointments'), 403);
+
+        $validated = $request->validate([
+            'full_name' => ['required', 'string', 'max:100'],
+            'phone' => ['required', 'string', 'regex:/^9[678]\d{8}$/'],
+            'email' => ['nullable', 'email', 'max:100'],
+            'citizenship_no' => ['nullable', 'string', 'max:50'],
+            'company_name' => ['nullable', 'string', 'max:100'],
+            'address' => ['nullable', 'string', 'max:200'],
+            'department_id' => ['required', 'exists:departments,id'],
+            'host_user_id' => [
+                'nullable',
+                'exists:users,id',
+                function ($attribute, $value, $fail) use ($request) {
+                    if (! $value) {
+                        return;
+                    }
+
+                    $validHost = User::whereKey($value)
+                        ->where('is_active', true)
+                        ->where('department_id', $request->department_id)
+                        ->whereHas('roles', fn ($query) => $query->whereIn('name', ['staff', 'department_admin']))
+                        ->exists();
+
+                    if (! $validHost) {
+                        $fail('Please choose an active host from the selected department.');
+                    }
+                },
+            ],
+            'appointment_date' => ['required', 'date', 'after_or_equal:today'],
+            'appointment_time' => ['required', 'date_format:H:i'],
+            'purpose' => ['required', 'string', 'max:500'],
+            'agenda' => ['nullable', 'string', 'max:1000'],
+            'authorized_by' => ['required', 'string', 'max:255'],
+            'internal_remarks' => ['nullable', 'string', 'max:2000'],
+            'visitor_instructions' => ['nullable', 'string', 'max:1500'],
+        ]);
+
+        if (! $user->isAdmin()) {
+            abort_unless(
+                $user->department_id !== null
+                && (int) $validated['department_id'] === (int) $user->department_id,
+                403
+            );
+        }
+
+        if ($user->isSecretary() && ! in_array((int) ($validated['host_user_id'] ?? 0), $user->activeOfficerIds(), true)) {
+            throw ValidationException::withMessages([
+                'host_user_id' => 'Choose one of the officers assigned to this secretary account.',
+            ]);
+        }
+
+        $department = Department::active()->findOrFail($validated['department_id']);
+        $this->ensureDateIsOpen($validated['appointment_date']);
+        $this->ensureSlotIsAvailable(
+            $department,
+            $validated['appointment_date'],
+            $validated['appointment_time'],
+            isset($validated['host_user_id']) ? (int) $validated['host_user_id'] : null
+        );
+
+        $appointment = null;
+
+        DB::transaction(function () use ($validated, $user, &$appointment) {
+            $lockedDepartment = Department::whereKey($validated['department_id'])
+                ->lockForUpdate()
+                ->firstOrFail();
+            $this->ensureSlotIsAvailable(
+                $lockedDepartment,
+                $validated['appointment_date'],
+                $validated['appointment_time'],
+                isset($validated['host_user_id']) ? (int) $validated['host_user_id'] : null
+            );
+
+            $visitor = Visitor::create(array_filter([
+                'phone' => $validated['phone'],
+                'full_name' => $validated['full_name'],
+                'email' => $validated['email'] ?? null,
+                'citizenship_no' => $validated['citizenship_no'] ?? null,
+                'company_name' => $validated['company_name'] ?? null,
+                'address' => $validated['address'] ?? null,
+            ], fn ($value) => $value !== null && $value !== ''));
+
+            $slotAlreadyBooked = Appointment::where('department_id', $validated['department_id'])
+                ->whereDate('appointment_date', $validated['appointment_date'])
+                ->where('appointment_time', $validated['appointment_time'])
+                ->when(
+                    ! empty($validated['host_user_id']),
+                    fn ($query) => $query->where('user_id', $validated['host_user_id'])
+                )
+                ->whereNotIn('status', ['cancelled', 'no_show'])
+                ->exists();
+
+            if ($slotAlreadyBooked) {
+                throw ValidationException::withMessages([
+                    'appointment_time' => 'This time slot has already been booked. Please choose another generated slot.',
+                ]);
+            }
+
+            $appointment = Appointment::create([
+                'visitor_id' => $visitor->id,
+                'department_id' => $validated['department_id'],
+                'user_id' => $validated['host_user_id'] ?? null,
+                'created_by' => $user->id,
+                'appointment_date' => $validated['appointment_date'],
+                'appointment_time' => $validated['appointment_time'],
+                'status' => 'confirmed',
+                'source' => 'pre_approved',
+                'authorized_by' => $validated['authorized_by'],
+                'purpose' => $validated['purpose'],
+                'agenda' => $validated['agenda'] ?? null,
+                'notes' => $validated['internal_remarks'] ?? null,
+                'visitor_instructions' => $validated['visitor_instructions'] ?? null,
+                'confirmed_at' => now(),
+            ]);
+
+            $this->recordActivity(
+                $appointment,
+                'pre_approved_created',
+                'Pre-approved appointment registered',
+                $validated['internal_remarks'] ?? 'Appointment recorded by the secretary on behalf of the visitor.',
+                $user,
+                [
+                    'source' => 'pre_approved',
+                    'authorized_by' => $validated['authorized_by'],
+                    'host_user_id' => $validated['host_user_id'] ?? null,
+                    'visitor_instructions' => $validated['visitor_instructions'] ?? null,
+                ]
+            );
+        });
+
+        $appointment->load(['visitor', 'department', 'staff']);
+        $this->appointmentNotifications->statusChanged(
+            $appointment,
+            'pre_approved_scheduled',
+            'Pre-approved appointment scheduled',
+            "Pre-approved appointment {$appointment->appointment_code} has been placed on the calendar.",
+            'action',
+            true,
+            $user
+        );
+        $this->sendVisitorMailAfterResponse(
+            $appointment,
+            'emails.appointment-confirmed',
+            "[NIA] Pre-approved Appointment Confirmed - {$appointment->appointment_code}",
+            ['trackingUrl' => $this->trackingUrl($appointment)],
+            'Pre-approved appointment email failed',
+            'The appointment was saved, but its confirmation email could not be sent.'
+        );
+
+        $message = $appointment->visitor->email
+            ? "Pre-approved appointment {$appointment->appointment_code} was created and the visitor will receive confirmation."
+            : "Pre-approved appointment {$appointment->appointment_code} was created. The visitor has no email, so please provide the code by phone or in person.";
+
+        return redirect()
+            ->route('admin.appointments.show', $appointment)
+            ->with('success', $message);
+    }
+
+    public function addRemark(Request $request, Appointment $appointment)
+    {
+        $user = $request->user();
+        abort_unless($user->can('view appointments'), 403);
+        $this->authorizeAppointmentVisible($appointment, $user);
+
+        $validated = $request->validate([
+            'remark_type' => ['required', 'in:internal,coordination,briefing,officer_private,visitor_instruction,meeting_outcome,follow_up'],
+            'remark' => ['required', 'string', 'max:2000'],
+            'recipient_id' => ['nullable', 'required_if:remark_type,follow_up', 'exists:users,id'],
+            'due_date' => ['nullable', 'required_if:remark_type,follow_up', 'date', 'after_or_equal:today'],
+        ]);
+
+        $noteType = $validated['remark_type'] === 'internal' ? 'coordination' : $validated['remark_type'];
+        $allowedTypes = match (true) {
+            $user->isAdmin(), $user->isDepartmentAdmin() => ['coordination', 'briefing', 'visitor_instruction', 'meeting_outcome', 'follow_up'],
+            $user->isSecretary() => ['coordination', 'briefing', 'visitor_instruction', 'follow_up'],
+            $user->isReceptionist() => ['visitor_instruction', 'follow_up'],
+            $user->isStaff() => ['coordination', 'officer_private', 'visitor_instruction', 'meeting_outcome', 'follow_up'],
+            default => [],
+        };
+
+        abort_unless(in_array($noteType, $allowedTypes, true), 403);
+
+        if ($noteType === 'officer_private') {
+            abort_unless((int) $appointment->user_id === (int) $user->id, 403);
+        }
+
+        if ($noteType === 'follow_up') {
+            $validRecipient = User::whereKey($validated['recipient_id'])
+                ->where('is_active', true)
+                ->where('department_id', $appointment->department_id)
+                ->exists();
+            if (! $validRecipient) {
+                throw ValidationException::withMessages([
+                    'recipient_id' => 'Choose an active follow-up owner from the appointment department.',
+                ]);
+            }
+        }
+
+        $labels = [
+            'coordination' => 'Coordination note',
+            'briefing' => 'Secretary briefing',
+            'officer_private' => 'Private preparation note',
+            'visitor_instruction' => 'Visitor instruction',
+            'meeting_outcome' => 'Meeting outcome',
+            'follow_up' => 'Follow-up action',
+        ];
+        $label = $labels[$noteType];
+
+        if ($noteType === 'visitor_instruction') {
+            $appointment->update([
+                'visitor_instructions' => trim(
+                    ($appointment->visitor_instructions ? $appointment->visitor_instructions."\n\n" : '')
+                    .$validated['remark']
+                ),
+            ]);
+        } elseif (in_array($noteType, ['coordination', 'meeting_outcome'], true)) {
+            $appointment->update([
+                'notes' => trim(
+                    ($appointment->notes ? $appointment->notes."\n\n" : '')
+                    ."{$label}: {$validated['remark']}"
+                ),
+            ]);
+        }
+
+        $note = AppointmentNote::create([
+            'appointment_id' => $appointment->id,
+            'author_id' => $user->id,
+            'type' => $noteType,
+            'body' => $validated['remark'],
+            'recipient_id' => $noteType === 'follow_up' ? $validated['recipient_id'] : null,
+            'due_date' => $noteType === 'follow_up' ? $validated['due_date'] : null,
+        ]);
+
+        $note->loadMissing('recipient');
+        $this->appointmentNotifications->noteAdded(
+            $appointment->fresh(['staff.officerSecretaries']),
+            $note,
+            $user
+        );
+
+        $this->recordActivity(
+            $appointment,
+            $noteType,
+            $label.' added',
+            $noteType === 'officer_private' ? 'A private officer preparation note was added.' : "A {$label} was added.",
+            $user,
+            [
+                'visibility' => $noteType === 'visitor_instruction' ? 'visitor' : ($noteType === 'officer_private' ? 'officer_private' : 'internal'),
+                'recipient_id' => $validated['recipient_id'] ?? null,
+            ]
+        );
+
+        if ($noteType === 'visitor_instruction') {
+            $appointment->loadMissing(['visitor', 'department']);
+            $this->sendVisitorMailAfterResponse(
+                $appointment,
+                'emails.appointment-instructions-updated',
+                "[NIA] Appointment Instructions Updated - {$appointment->appointment_code}",
+                ['trackingUrl' => $this->trackingUrl($appointment)],
+                'Visitor instruction email failed',
+                'The instruction was saved, but its notification email could not be sent.'
+            );
+        }
+
+        return back()->with('success', "{$label} saved successfully.");
+    }
+
+    public function completeFollowUp(Request $request, AppointmentNote $note)
+    {
+        abort_unless($note->type === 'follow_up', 404);
+        abort_unless(
+            (int) $note->recipient_id === (int) $request->user()->id
+            || (int) $note->author_id === (int) $request->user()->id
+            || $request->user()->isAdmin(),
+            403
+        );
+
+        $note->update(['completed_at' => now()]);
+        $this->appointmentNotifications->followUpCompleted($note, $request->user());
+
+        return back()->with('success', 'Follow-up action marked complete.');
     }
 
     public function officerReview(Request $request, Appointment $appointment)
@@ -815,8 +1353,24 @@ class AppointmentController extends Controller
             now()->addDays(2),
             ['appointment' => $appointment, 'token' => $appointment->approval_token]
         );
+        $rescheduleUrl = URL::temporarySignedRoute(
+            'officer.reschedule',
+            now()->addDays(2),
+            ['appointment' => $appointment, 'token' => $appointment->approval_token]
+        );
+        $rescheduleSlotsUrl = URL::temporarySignedRoute(
+            'officer.reschedule.slots',
+            now()->addDays(2),
+            ['appointment' => $appointment, 'token' => $appointment->approval_token]
+        );
 
-        return view('admin.appointments.officer-review', compact('appointment', 'approveUrl', 'rejectUrl'));
+        return view('admin.appointments.officer-review', compact(
+            'appointment',
+            'approveUrl',
+            'rejectUrl',
+            'rescheduleUrl',
+            'rescheduleSlotsUrl'
+        ));
     }
 
     public function officerApprove(Request $request, Appointment $appointment)
@@ -827,21 +1381,39 @@ class AppointmentController extends Controller
             'remarks' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $appointment->load(['visitor', 'department']);
+        $appointment = DB::transaction(function () use ($appointment, $request, $validated) {
+            $lockedAppointment = Appointment::with(['visitor', 'department', 'staff'])
+                ->whereKey($appointment->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $this->ensureValidOfficerToken($request, $lockedAppointment);
 
-        $appointment->update([
-            'status' => 'confirmed',
-            'confirmed_at' => now(),
-            'officer_reviewed_at' => now(),
-            'approval_token' => null,
-        ]);
+            $lockedAppointment->update([
+                'status' => 'confirmed',
+                'confirmed_at' => now(),
+                'officer_reviewed_at' => now(),
+                'approval_token' => null,
+            ]);
 
-        $this->recordActivity(
-            $appointment,
-            'approved',
-            'Officer approved appointment',
-            $validated['remarks'] ?? 'Assigned officer approved the appointment through the secure review link.',
-            null
+            $this->recordActivity(
+                $lockedAppointment,
+                'approved',
+                'Officer approved appointment',
+                $validated['remarks'] ?? 'Assigned officer approved the appointment through the secure review link.',
+                null
+            );
+
+            return $lockedAppointment;
+        });
+
+        $this->appointmentNotifications->statusChanged(
+            $appointment->fresh(['staff.officerSecretaries']),
+            'appointment_confirmed',
+            'Appointment confirmed',
+            "Appointment {$appointment->appointment_code} has been confirmed.",
+            'action',
+            true,
+            $appointment->staff
         );
 
         if ($appointment->visitor?->email) {
@@ -866,22 +1438,40 @@ class AppointmentController extends Controller
             'remarks' => ['required', 'string', 'max:1000'],
         ]);
 
-        $appointment->load(['visitor', 'department']);
+        $appointment = DB::transaction(function () use ($appointment, $request, $validated) {
+            $lockedAppointment = Appointment::with(['visitor', 'department', 'staff'])
+                ->whereKey($appointment->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $this->ensureValidOfficerToken($request, $lockedAppointment);
 
-        $appointment->update([
-            'status' => 'cancelled',
-            'cancelled_at' => now(),
-            'cancellation_reason' => $validated['remarks'],
-            'officer_reviewed_at' => now(),
-            'approval_token' => null,
-        ]);
+            $lockedAppointment->update([
+                'status' => 'cancelled',
+                'cancelled_at' => now(),
+                'cancellation_reason' => $validated['remarks'],
+                'officer_reviewed_at' => now(),
+                'approval_token' => null,
+            ]);
 
-        $this->recordActivity(
-            $appointment,
-            'rejected',
-            'Officer rejected appointment',
-            $validated['remarks'],
-            null
+            $this->recordActivity(
+                $lockedAppointment,
+                'rejected',
+                'Officer rejected appointment',
+                $validated['remarks'],
+                null
+            );
+
+            return $lockedAppointment;
+        });
+
+        $this->appointmentNotifications->statusChanged(
+            $appointment->fresh(['staff.officerSecretaries']),
+            'appointment_rejected',
+            'Appointment rejected',
+            "Appointment {$appointment->appointment_code} has been rejected.",
+            'urgent',
+            true,
+            $appointment->staff
         );
 
         if ($appointment->visitor?->email) {
@@ -898,9 +1488,47 @@ class AppointmentController extends Controller
         return view('admin.appointments.officer-rejected');
     }
 
+    public function officerRescheduleSlots(Request $request, Appointment $appointment)
+    {
+        $this->ensureValidOfficerToken($request, $appointment);
+
+        return $this->rescheduleSlotsResponse($request, $appointment);
+    }
+
+    public function officerReschedule(Request $request, Appointment $appointment)
+    {
+        $this->ensureValidOfficerToken($request, $appointment);
+
+        $validated = $request->validate([
+            'appointment_date' => 'required|date|after_or_equal:today',
+            'appointment_time' => 'required|date_format:H:i',
+            'reason' => 'required|string|max:1000',
+        ]);
+
+        $result = $this->performReschedule(
+            $appointment,
+            $validated,
+            null,
+            completeOfficerReview: true,
+            officerToken: (string) $request->token
+        );
+        $appointment->refresh();
+
+        return view('admin.appointments.officer-rescheduled', [
+            'appointment' => $appointment,
+            'emailSent' => $result['email_sent'],
+            'visitorHasEmail' => $result['visitor_has_email'],
+        ]);
+    }
+
     private function ensureValidOfficerToken(Request $request, Appointment $appointment): void
     {
-        if (! $appointment->approval_token || ! hash_equals($appointment->approval_token, (string) $request->token)) {
+        $this->ensureValidOfficerTokenValue((string) $request->token, $appointment);
+    }
+
+    private function ensureValidOfficerTokenValue(string $token, Appointment $appointment): void
+    {
+        if (! $appointment->approval_token || ! hash_equals($appointment->approval_token, $token)) {
             abort(403);
         }
 
@@ -1002,10 +1630,173 @@ class AppointmentController extends Controller
 
     private function trackingUrl(Appointment $appointment): string
     {
-        return route('appointments.track', [
-            'code' => $appointment->appointment_code,
-            'phone' => $appointment->visitor?->phone,
+        return URL::temporarySignedRoute(
+            'appointments.track',
+            now()->addDays(30),
+            ['code' => $appointment->appointment_code]
+        );
+    }
+
+    private function rescheduleSlotsResponse(Request $request, Appointment $appointment)
+    {
+        $validated = $request->validate([
+            'date' => 'required|date|after_or_equal:today',
         ]);
+
+        if ($message = $this->closedDateMessage($validated['date'])) {
+            return response()->json(['slots' => [], 'message' => $message]);
+        }
+
+        $appointment->loadMissing('department');
+        $currentDate = $appointment->appointment_date->toDateString();
+        $currentTime = Carbon::parse($appointment->appointment_time)->format('H:i');
+
+        $slots = collect(
+            $appointment->department->getAvailableSlots(
+                $validated['date'],
+                $appointment->id,
+                $appointment->user_id
+            )
+        )->map(function (array $slot) use ($validated, $currentDate, $currentTime) {
+            $slot['current'] = $validated['date'] === $currentDate
+                && $slot['time'] === $currentTime;
+
+            return $slot;
+        })->values();
+
+        return response()->json(['slots' => $slots]);
+    }
+
+    private function performReschedule(
+        Appointment $appointment,
+        array $validated,
+        ?User $actor,
+        bool $completeOfficerReview = false,
+        ?string $officerToken = null
+    ): array {
+        $schedule = DB::transaction(function () use ($appointment, $validated, $completeOfficerReview, $officerToken) {
+            $lockedAppointment = Appointment::with(['visitor', 'staff'])
+                ->whereKey($appointment->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($completeOfficerReview) {
+                $this->ensureValidOfficerTokenValue((string) $officerToken, $lockedAppointment);
+            }
+
+            $this->ensureAppointmentStatus($lockedAppointment, ['pending', 'confirmed', 'rescheduled']);
+
+            $lockedDepartment = Department::whereKey($lockedAppointment->department_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $lockedAppointment->setRelation('department', $lockedDepartment);
+
+            $this->ensureDateIsOpen($validated['appointment_date']);
+            $this->ensureScheduleChanged(
+                $lockedAppointment,
+                $validated['appointment_date'],
+                $validated['appointment_time']
+            );
+            $this->ensureSlotIsAvailableForAppointment(
+                $lockedAppointment,
+                $validated['appointment_date'],
+                $validated['appointment_time']
+            );
+
+            $oldDate = $lockedAppointment->appointment_date->format('d M Y');
+            $oldTime = Carbon::parse($lockedAppointment->appointment_time)->format('h:i A');
+            $newDate = Carbon::parse($validated['appointment_date'])->format('d M Y');
+            $newTime = Carbon::parse($validated['appointment_time'])->format('h:i A');
+
+            $updates = [
+                'appointment_date' => $validated['appointment_date'],
+                'appointment_time' => $validated['appointment_time'],
+                'status' => 'rescheduled',
+                'confirmed_at' => null,
+                'notes' => trim(($lockedAppointment->notes ? $lockedAppointment->notes."\n\n" : '').'Reschedule reason: '.$validated['reason']),
+            ];
+
+            if ($completeOfficerReview) {
+                $updates['officer_reviewed_at'] = now();
+                $updates['approval_token'] = null;
+            }
+
+            $lockedAppointment->update($updates);
+
+            return compact('lockedAppointment', 'oldDate', 'oldTime', 'newDate', 'newTime');
+        });
+
+        /** @var Appointment $appointment */
+        $appointment = $schedule['lockedAppointment'];
+        $oldDate = $schedule['oldDate'];
+        $oldTime = $schedule['oldTime'];
+        $newDate = $schedule['newDate'];
+        $newTime = $schedule['newTime'];
+
+        $this->recordActivity(
+            $appointment,
+            'rescheduled',
+            $completeOfficerReview ? 'Officer rescheduled appointment' : 'Appointment rescheduled',
+            $validated['reason'],
+            $actor,
+            [
+                'old_date' => $oldDate,
+                'old_time' => $oldTime,
+                'new_date' => $newDate,
+                'new_time' => $newTime,
+                'source' => $completeOfficerReview ? 'secure-officer-review' : 'internal-dashboard',
+                'officer_id' => $completeOfficerReview ? $appointment->user_id : null,
+                'officer_name' => $completeOfficerReview ? $appointment->staff?->name : null,
+            ]
+        );
+
+        $notificationActor = $actor ?: ($completeOfficerReview ? $appointment->staff : null);
+        $this->appointmentNotifications->statusChanged(
+            $appointment->fresh(['staff.officerSecretaries']),
+            'appointment_rescheduled',
+            'Appointment rescheduled',
+            "Appointment {$appointment->appointment_code} has been rescheduled to {$newDate} at {$newTime}.",
+            'action',
+            true,
+            $notificationActor
+        );
+
+        $emailSent = true;
+        $visitorHasEmail = (bool) $appointment->visitor?->email;
+
+        if ($visitorHasEmail) {
+            $emailSent = $this->sendVisitorMail(
+                $appointment,
+                'emails.appointment-rescheduled',
+                "[NIA] Appointment Rescheduled - {$appointment->appointment_code}",
+                [
+                    'reason' => $validated['reason'],
+                    'trackingUrl' => $this->trackingUrl($appointment),
+                    'oldDate' => $oldDate,
+                    'oldTime' => $oldTime,
+                ]
+            );
+
+            if (! $emailSent) {
+                $this->recordActivity(
+                    $appointment,
+                    'email_failed',
+                    'Visitor reschedule email failed',
+                    'The appointment was rescheduled, but the visitor email could not be sent.',
+                    $actor,
+                    ['visitor_email' => $appointment->visitor->email]
+                );
+            }
+        }
+
+        return [
+            'old_date' => $oldDate,
+            'old_time' => $oldTime,
+            'new_date' => $newDate,
+            'new_time' => $newTime,
+            'email_sent' => $emailSent,
+            'visitor_has_email' => $visitorHasEmail,
+        ];
     }
 
     private function ensureAppointmentStatus(Appointment $appointment, array $allowedStatuses): void
@@ -1021,16 +1812,9 @@ class AppointmentController extends Controller
     {
         $user = auth()->user();
         abort_unless($user->can('edit appointments') || $user->isStaff(), 403);
+        abort_if($user->isSecretary(), 403, 'Secretaries coordinate notes and schedules; appointment ownership is delegated by the officer or management.');
 
-        if ($user->isDepartmentAdmin() || $user->isReceptionist()) {
-            $this->authorizeAppointmentManagedByUser($appointment, $user);
-
-            return;
-        }
-
-        if ($user->isStaff() && ! $user->isAdmin() && ! $user->isReceptionist()) {
-            abort_unless($appointment->user_id === $user->id, 403);
-        }
+        $this->authorizeAppointmentVisible($appointment, $user);
     }
 
     private function authorizeAppointmentReschedule(Appointment $appointment): void
@@ -1038,15 +1822,7 @@ class AppointmentController extends Controller
         $user = auth()->user();
         abort_unless($user->can('edit appointments') || $user->isStaff(), 403);
 
-        if ($user->isDepartmentAdmin() || $user->isReceptionist()) {
-            $this->authorizeAppointmentManagedByUser($appointment, $user);
-
-            return;
-        }
-
-        if ($user->isStaff() && ! $user->isAdmin() && ! $user->isReceptionist()) {
-            abort_unless($appointment->user_id === $user->id, 403);
-        }
+        $this->authorizeAppointmentVisible($appointment, $user);
     }
 
     private function forwardableUsers(Appointment $appointment, int|string|null $departmentId = null)
@@ -1061,50 +1837,12 @@ class AppointmentController extends Controller
 
     private function scopeAppointmentsForUser($query, User $user): void
     {
-        if ($user->isAdmin()) {
-            return;
-        }
-
-        if ($user->isDepartmentAdmin()) {
-            $query->where('department_id', $user->department_id);
-
-            return;
-        }
-
-        if ($user->isReceptionist() && $user->department_id) {
-            $query->where('department_id', $user->department_id);
-
-            return;
-        }
-
-        if ($user->isStaff()) {
-            $query->where('user_id', $user->id);
-
-            return;
-        }
-
-        $query->whereRaw('1 = 0');
+        $query->accessibleBy($user);
     }
 
     private function authorizeAppointmentVisible(Appointment $appointment, User $user): void
     {
-        if ($user->isAdmin()) {
-            return;
-        }
-
-        if ($user->isDepartmentAdmin() || $user->isReceptionist()) {
-            abort_unless((int) $appointment->department_id === (int) $user->department_id, 403);
-
-            return;
-        }
-
-        if ($user->isStaff()) {
-            abort_unless((int) $appointment->user_id === (int) $user->id, 403);
-
-            return;
-        }
-
-        abort(403);
+        abort_unless($appointment->isAccessibleBy($user), 403);
     }
 
     private function authorizeAppointmentManagedByUser(Appointment $appointment, User $user): void
@@ -1115,6 +1853,18 @@ class AppointmentController extends Controller
 
         if ($user->isDepartmentAdmin() || $user->isReceptionist()) {
             abort_unless((int) $appointment->department_id === (int) $user->department_id, 403);
+
+            return;
+        }
+
+        if ($user->isSecretary()) {
+            abort_unless($appointment->isAccessibleBy($user), 403);
+
+            return;
+        }
+
+        if ($user->isStaff()) {
+            abort_unless($appointment->isAccessibleBy($user), 403);
 
             return;
         }
@@ -1130,11 +1880,142 @@ class AppointmentController extends Controller
             return;
         }
 
-        if ($user->isStaff() && (int) $appointment->user_id === (int) $user->id) {
+        if ($user->isStaff() && $appointment->isAccessibleBy($user)) {
             return;
         }
 
         abort(403);
+    }
+
+    private function recaptchaIsConfigured(): bool
+    {
+        return config('appointments.booking.captcha_enabled', true)
+            && strtolower((string) config('appointments.booking.captcha_driver', 'recaptcha')) === 'recaptcha'
+            && filled(config('services.recaptcha.site_key'))
+            && filled(config('services.recaptcha.secret_key'));
+    }
+
+    private function ensureProductionCaptchaIsReady(): void
+    {
+        $expectsRecaptcha = config('appointments.booking.captcha_enabled', true)
+            && strtolower((string) config('appointments.booking.captcha_driver', 'recaptcha')) === 'recaptcha';
+
+        if (app()->environment('production') && $expectsRecaptcha && ! $this->recaptchaIsConfigured()) {
+            abort(503, 'Online appointment booking is temporarily unavailable because security verification is not configured.');
+        }
+    }
+
+    private function recaptchaSiteKey(): ?string
+    {
+        return $this->recaptchaIsConfigured()
+            ? (string) config('services.recaptcha.site_key')
+            : null;
+    }
+
+    private function verifyRecaptcha(string $token, ?string $ipAddress): void
+    {
+        try {
+            $response = Http::asForm()
+                ->acceptJson()
+                ->timeout(8)
+                ->post((string) config('services.recaptcha.verify_url'), [
+                    'secret' => (string) config('services.recaptcha.secret_key'),
+                    'response' => $token,
+                    'remoteip' => $ipAddress,
+                ]);
+        } catch (Throwable $exception) {
+            Log::warning('Google reCAPTCHA verification request failed.', [
+                'message' => $exception->getMessage(),
+            ]);
+
+            throw ValidationException::withMessages([
+                'g-recaptcha-response' => 'Security verification is temporarily unavailable. Please try again shortly.',
+            ]);
+        }
+
+        if (! $response->successful() || ! $response->json('success')) {
+            Log::notice('Google reCAPTCHA rejected an appointment request.', [
+                'error_codes' => $response->json('error-codes', []),
+            ]);
+
+            throw ValidationException::withMessages([
+                'g-recaptcha-response' => 'The “I’m not a robot” verification was unsuccessful or expired. Please try again.',
+            ]);
+        }
+    }
+
+    private function createBookingCaptcha(Request $request): ?array
+    {
+        if (! config('appointments.booking.captcha_enabled', true)) {
+            $request->session()->forget('appointment_booking_captchas');
+
+            return null;
+        }
+
+        $ttlMinutes = max(1, (int) config('appointments.booking.captcha_ttl_minutes', 10));
+        $now = now()->timestamp;
+        $challenges = array_filter(
+            (array) $request->session()->get('appointment_booking_captchas', []),
+            fn ($challenge) => is_array($challenge) && ($challenge['expires_at'] ?? 0) > $now
+        );
+
+        while (count($challenges) >= 5) {
+            array_shift($challenges);
+        }
+
+        $firstNumber = random_int(2, 9);
+        $secondNumber = random_int(1, 9);
+        $token = Str::random(40);
+        $expiresAt = now()->addMinutes($ttlMinutes)->timestamp;
+
+        $challenges[$token] = [
+            'answer' => $firstNumber + $secondNumber,
+            'expires_at' => $expiresAt,
+        ];
+
+        $request->session()->put('appointment_booking_captchas', $challenges);
+
+        return [
+            'token' => $token,
+            'question' => "{$firstNumber} + {$secondNumber}",
+            'ttl_minutes' => $ttlMinutes,
+        ];
+    }
+
+    private function consumeBookingCaptcha(Request $request, string $token, string $answer): bool
+    {
+        $challenges = (array) $request->session()->get('appointment_booking_captchas', []);
+        $challenge = $challenges[$token] ?? null;
+
+        unset($challenges[$token]);
+        $request->session()->put('appointment_booking_captchas', $challenges);
+
+        if (! is_array($challenge) || ($challenge['expires_at'] ?? 0) < now()->timestamp) {
+            return false;
+        }
+
+        return hash_equals((string) ($challenge['answer'] ?? ''), trim($answer));
+    }
+
+    private function ensurePhoneCanBook(string $phone): void
+    {
+        $maxAttempts = max(1, (int) config('appointments.booking.rate_limits.per_phone_per_day', 3));
+        $key = $this->bookingPhoneRateLimitKey($phone);
+
+        if (! RateLimiter::tooManyAttempts($key, $maxAttempts)) {
+            return;
+        }
+
+        $retryHours = max(1, (int) ceil(RateLimiter::availableIn($key) / 3600));
+
+        throw ValidationException::withMessages([
+            'phone' => "This phone number has reached the limit of {$maxAttempts} appointment requests in 24 hours. Please try again in about {$retryHours} hour(s) or contact NIA.",
+        ]);
+    }
+
+    private function bookingPhoneRateLimitKey(string $phone): string
+    {
+        return 'appointment-booking-phone:'.hash('sha256', $phone);
     }
 
     private function recordActivity(
@@ -1171,9 +2052,9 @@ class AppointmentController extends Controller
         }
     }
 
-    private function ensureSlotIsAvailable(Department $department, string $date, string $time): void
+    private function ensureSlotIsAvailable(Department $department, string $date, string $time, ?int $hostUserId = null): void
     {
-        $slot = collect($department->getAvailableSlots($date))
+        $slot = collect($department->getAvailableSlots($date, null, $hostUserId))
             ->firstWhere('time', $time);
 
         if (! $slot) {
@@ -1183,6 +2064,12 @@ class AppointmentController extends Controller
         }
 
         if (! $slot['available']) {
+            if ($slot['staff_unavailable'] ?? false) {
+                throw ValidationException::withMessages([
+                    'appointment_time' => 'The selected officer is unavailable at this time. Please choose another generated slot.',
+                ]);
+            }
+
             throw ValidationException::withMessages([
                 'appointment_time' => 'This time slot has already been booked. Please choose another available slot.',
             ]);
@@ -1191,7 +2078,7 @@ class AppointmentController extends Controller
 
     private function ensureSlotIsAvailableForAppointment(Appointment $appointment, string $date, string $time): void
     {
-        $slot = collect($appointment->department->getAvailableSlots($date))
+        $slot = collect($appointment->department->getAvailableSlots($date, $appointment->id, $appointment->user_id))
             ->firstWhere('time', $time);
 
         if (! $slot) {
@@ -1200,28 +2087,54 @@ class AppointmentController extends Controller
             ]);
         }
 
-        $slotAlreadyBooked = Appointment::where('department_id', $appointment->department_id)
-            ->whereDate('appointment_date', $date)
-            ->where('appointment_time', $time)
-            ->where('id', '!=', $appointment->id)
-            ->whereNotIn('status', ['cancelled', 'no_show'])
-            ->exists();
-
-        if ($slotAlreadyBooked) {
+        if ($slot['count'] > 0) {
             throw ValidationException::withMessages([
                 'appointment_time' => 'This time slot has already been booked. Please choose another available slot.',
             ]);
         }
 
-        $dailyCount = Appointment::where('department_id', $appointment->department_id)
-            ->whereDate('appointment_date', $date)
-            ->where('id', '!=', $appointment->id)
-            ->whereNotIn('status', ['cancelled', 'no_show'])
-            ->count();
+        if (! $slot['available']) {
+            if ($slot['staff_unavailable'] ?? false) {
+                throw ValidationException::withMessages([
+                    'appointment_time' => 'The meeting officer is unavailable at this time. Please choose another generated slot.',
+                ]);
+            }
 
-        if ($dailyCount >= $appointment->department->max_appointments_per_day) {
             throw ValidationException::withMessages([
                 'appointment_date' => 'The selected department has reached its appointment limit for this date.',
+            ]);
+        }
+    }
+
+    private function validatedHostId(mixed $hostUserId, int $departmentId): ?int
+    {
+        if (! $hostUserId) {
+            return null;
+        }
+
+        $valid = User::whereKey($hostUserId)
+            ->where('is_active', true)
+            ->where('department_id', $departmentId)
+            ->whereHas('roles', fn ($query) => $query->whereIn('name', ['staff', 'department_admin']))
+            ->exists();
+
+        if (! $valid) {
+            throw ValidationException::withMessages([
+                'host_user_id' => 'Please choose an active meeting host from the selected department.',
+            ]);
+        }
+
+        return (int) $hostUserId;
+    }
+
+    private function ensureScheduleChanged(Appointment $appointment, string $date, string $time): void
+    {
+        $currentDate = $appointment->appointment_date->toDateString();
+        $currentTime = Carbon::parse($appointment->appointment_time)->format('H:i');
+
+        if ($date === $currentDate && $time === $currentTime) {
+            throw ValidationException::withMessages([
+                'appointment_time' => 'Please choose a different date or time from the current appointment schedule.',
             ]);
         }
     }

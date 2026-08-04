@@ -4,11 +4,12 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Department;
+use App\Services\SystemAuditService;
 use Illuminate\Http\Request;
 
 class DepartmentController extends Controller
 {
-    public function __construct()
+    public function __construct(private readonly SystemAuditService $audit)
     {
         $this->middleware(function ($request, $next) {
             abort_unless($request->user()?->isAdmin(), 403);
@@ -54,7 +55,16 @@ class DepartmentController extends Controller
         $validated['code'] = strtoupper($validated['code'] ?? '');
         $validated['status'] = $request->boolean('status', true);
 
-        Department::create($validated);
+        $department = Department::create($validated);
+
+        $this->audit->record(
+            $request,
+            'department_created',
+            "Department {$department->name} was created.",
+            $department,
+            null,
+            $department->only($department->getFillable())
+        );
 
         return redirect()->route('admin.departments.index')
             ->with('success', 'Department created successfully.');
@@ -88,19 +98,53 @@ class DepartmentController extends Controller
 
         $validated['status'] = $request->boolean('status');
 
+        $before = $department->only($department->getFillable());
         $department->update($validated);
+
+        $this->audit->record(
+            $request,
+            'department_updated',
+            "Department {$department->name} configuration was updated.",
+            $department,
+            $before,
+            $department->fresh()->only($department->getFillable())
+        );
 
         return redirect()->route('admin.departments.index')
             ->with('success', 'Department updated successfully.');
     }
 
-    public function destroy(Department $department)
+    public function destroy(Request $request, Department $department)
     {
-        if ($department->appointments()->whereIn('status', ['pending', 'confirmed'])->exists()) {
-            return back()->with('error', 'Cannot delete department with active appointments.');
+        if ($department->appointments()->exists() || $department->staff()->exists()) {
+            $before = $department->only($department->getFillable());
+            $department->update(['status' => false]);
+
+            $this->audit->record(
+                $request,
+                'department_deactivated',
+                "Department {$department->name} was deactivated; historical records were retained.",
+                $department,
+                $before,
+                $department->fresh()->only($department->getFillable())
+            );
+
+            return back()->with('warning', 'Department deactivated instead of deleted because it has employee or appointment history. Existing records were preserved.');
         }
 
+        $before = $department->only($department->getFillable());
+        $departmentName = $department->name;
+        $departmentId = $department->id;
         $department->delete();
+
+        $this->audit->record(
+            $request,
+            'department_deleted',
+            "Unused department {$departmentName} was deleted.",
+            null,
+            [...$before, 'id' => $departmentId],
+            null
+        );
 
         return redirect()->route('admin.departments.index')
             ->with('success', 'Department deleted.');

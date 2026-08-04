@@ -23,33 +23,13 @@
                 <form method="POST" action="{{ route('admin.appointments.reschedule.store', $appointment) }}">
                     @csrf
 
-                    <div class="grid md:grid-cols-2 gap-4">
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-2">New Date</label>
-                            <input
-                                type="date"
-                                name="appointment_date"
-                                value="{{ old('appointment_date', $appointment->appointment_date->toDateString()) }}"
-                                class="w-full border rounded-lg px-3 py-2 mb-4"
-                                required
-                            >
-                            @error('appointment_date') <p class="text-sm text-red-600 mb-4">{{ $message }}</p> @enderror
-                        </div>
+                    <x-appointment-slot-picker
+                        :slots-url="route('admin.appointments.reschedule.slots', $appointment)"
+                        :selected-date="old('appointment_date', $appointment->appointment_date->toDateString())"
+                        :selected-time="old('appointment_time', '')"
+                    />
 
-                        <div>
-                            <label class="block text-sm font-medium text-gray-700 mb-2">New Time</label>
-                            <input
-                                type="time"
-                                name="appointment_time"
-                                value="{{ old('appointment_time', \Carbon\Carbon::parse($appointment->appointment_time)->format('H:i')) }}"
-                                class="w-full border rounded-lg px-3 py-2 mb-4"
-                                required
-                            >
-                            @error('appointment_time') <p class="text-sm text-red-600 mb-4">{{ $message }}</p> @enderror
-                        </div>
-                    </div>
-
-                    <label class="block text-sm font-medium text-gray-700 mb-2">Reason / Remarks</label>
+                    <label class="block text-sm font-medium text-gray-700 mb-2 mt-6">Reason / Remarks</label>
                     <textarea
                         name="reason"
                         rows="5"
@@ -60,8 +40,8 @@
                     @error('reason') <p class="text-sm text-red-600 mb-4">{{ $message }}</p> @enderror
 
                     <div class="flex items-center gap-3">
-                        <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded-lg">
-                            Save Reschedule
+                        <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-semibold">
+                            Reschedule and Notify Visitor
                         </button>
 
                         <a href="{{ route('admin.appointments.show', $appointment) }}" class="px-4 py-2 rounded-lg border border-gray-300 text-gray-700">

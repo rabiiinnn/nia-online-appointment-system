@@ -41,6 +41,9 @@ class DatabaseSeeder extends Seeder
             'view reports',
             'export reports',
 
+            // Governance
+            'view audit logs',
+
             // Staff availability
             'manage own availability',
             'manage all availability',
@@ -80,6 +83,16 @@ class DatabaseSeeder extends Seeder
             'edit appointments',
             'confirm appointments',
             'cancel appointments',
+            'mark complete appointments',
+            'mark no-show appointments',
+        ]);
+
+        // Secretary: coordinates only the officers explicitly assigned by an admin.
+        $secretary = Role::firstOrCreate(['name' => 'secretary', 'guard_name' => 'web']);
+        $secretary->syncPermissions([
+            'view appointments',
+            'create appointments',
+            'edit appointments',
             'mark complete appointments',
             'mark no-show appointments',
         ]);
