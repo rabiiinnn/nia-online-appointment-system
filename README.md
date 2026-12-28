@@ -1,4 +1,4 @@
-# NIA Online Appointment System
+# Online Appointment System--simulation
 
 A Laravel appointment and meeting-coordination system for the Nepal Insurance Authority. It supports public bookings, reception operations, officer decisions, executive-secretary coordination, internal requests, rescheduling, visitor notifications, and appointment tracking.
 
